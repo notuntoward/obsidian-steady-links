@@ -119,6 +119,7 @@ No hand-editing raw markdown syntax. No mismatched brackets. No manual percent-e
 
 - **Link Text**: The visible label of the link.
 - **Destination**: The target of the link—a note, heading, block reference, web URL, custom URI scheme (`onenote:`, `vscode://`, `obsidian://`), or local file path.
+- After accepting a destination suggestion that fills Link Text, edit the selected title and press `Tab` to move to Link Type. Normal tab order resumes afterward.
 - **Link Type (Segmented Control)**:
   - Quickly switch between **Wikilink** (`[[...]]`) and **Markdown** (`[...] (...)`).
   - **Automatic syntax conversion**: When switching from Wikilink to Markdown, spaces and special characters are automatically percent-encoded (e.g. ` ` → `%20`, `(` → `%28`, `)` → `%29`, `^` → `%5E`). When switching to Wikilink, percent-encoding is cleanly decoded.

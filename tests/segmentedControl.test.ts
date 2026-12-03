@@ -22,7 +22,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { EditLinkModal } from "../src/EditLinkModal";
 import SteadyLinksPlugin from "../src/main";
-import { App, Editor, MarkdownView } from "./__mocks__/obsidian";
+import { App, Editor, MarkdownView, TFile } from "./__mocks__/obsidian";
 import { LinkInfo } from "../src/types";
 
 // ---------------------------------------------------------------------------
@@ -140,11 +140,98 @@ function openModal(linkOverrides: Partial<LinkInfo> = {}) {
 	return { modal, wikiBtn, mdBtn, onSubmit };
 }
 
+describe("Edit link focus after selecting a destination", () => {
+	function setup() {
+		const { modal, wikiBtn } = openModal({ text: "", destination: "" });
+		for (const el of [modal.textInput.inputEl, modal.destInput.inputEl, wikiBtn, modal.embedToggle.toggleEl, modal.applyBtn.buttonEl]) {
+			Object.defineProperty(el, "offsetParent", { configurable: true, value: modal.modalEl });
+		}
+		const file = new TFile({ path: "Project.md", name: "Project.md", basename: "Project", extension: "md" });
+		return { modal, wikiBtn, file };
+	}
+
+	function tab(el: HTMLElement, shiftKey = false) {
+		el.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", shiftKey, bubbles: true, cancelable: true }));
+	}
+
+	it("continues to link type after editing the suggested title", () => {
+		const { modal, wikiBtn, file } = setup();
+		expect(document.activeElement).toBe(modal.textInput.inputEl);
+		tab(modal.textInput.inputEl);
+		expect(document.activeElement).toBe(modal.destInput.inputEl);
+		modal.fileSuggest.selectSuggestion({ type: "file", file: file as any, basename: "Project", name: "Project.md", extension: "md" });
+		expect(document.activeElement).toBe(modal.textInput.inputEl);
+		expect(modal.textInput.getValue()).toBe("Project");
+		modal.textInput.inputEl.value = "My title";
+		modal.textInput.inputEl.dispatchEvent(new Event("input", { bubbles: true }));
+		tab(modal.textInput.inputEl);
+		expect(document.activeElement).toBe(wikiBtn);
+		expect(modal.destInput.getValue()).toBe("Project");
+		expect(modal.textInput.getValue()).toBe("My title");
+		modal.close();
+	});
+
+	it("preserves ordinary forward and backward navigation after focus leaves the title", () => {
+		const { modal, wikiBtn, file } = setup();
+		modal.destInput.inputEl.focus();
+		modal.fileSuggest.selectSuggestion({ type: "file", file: file as any, basename: "Project", name: "Project.md", extension: "md" });
+		tab(modal.textInput.inputEl, true);
+		expect(document.activeElement).toBe(modal.applyBtn.buttonEl);
+		modal.textInput.inputEl.focus();
+		tab(modal.textInput.inputEl);
+		expect(document.activeElement).toBe(modal.destInput.inputEl);
+		tab(modal.destInput.inputEl);
+		expect(document.activeElement).toBe(wikiBtn);
+		modal.close();
+	});
+
+	it("does not skip the destination after the title loses focus by clicking", () => {
+		const { modal, wikiBtn, file } = setup();
+		modal.destInput.inputEl.focus();
+		modal.fileSuggest.selectSuggestion({ type: "alias", file: file as any, alias: "Alias", basename: "Project" });
+		expect(modal.textInput.getValue()).toBe("Alias");
+		wikiBtn.focus();
+		modal.textInput.inputEl.focus();
+		tab(modal.textInput.inputEl);
+		expect(document.activeElement).toBe(modal.destInput.inputEl);
+		modal.close();
+	});
+
+	it("continues to link type in the modal's owning pop-out document", () => {
+		const { modal, wikiBtn, file } = setup();
+		const popout = document.implementation.createHTMLDocument("popout");
+		popout.body.appendChild(modal.containerEl);
+		let active: HTMLElement = modal.destInput.inputEl;
+		Object.defineProperty(popout, "activeElement", { configurable: true, get: () => active });
+		for (const el of [modal.textInput.inputEl, modal.destInput.inputEl, wikiBtn]) {
+			vi.spyOn(el, "focus").mockImplementation(() => {
+				if (active !== el) active.dispatchEvent(new FocusEvent("blur"));
+				active = el;
+			});
+		}
+
+		modal.fileSuggest.selectSuggestion({ type: "file", file: file as any, basename: "Project", name: "Project.md", extension: "md" });
+		expect(popout.activeElement).toBe(modal.textInput.inputEl);
+		tab(modal.textInput.inputEl);
+		expect(popout.activeElement).toBe(wikiBtn);
+		modal.close();
+		vi.restoreAllMocks();
+	});
+});
+
 // ---------------------------------------------------------------------------
 // Structure
 // ---------------------------------------------------------------------------
 
 describe("Link Type segmented control — structure", () => {
+	it("uses the shared modal frame and native title without a shortcut footer", () => {
+		const { modal } = openModal();
+		expect(modal.modalEl.classList.contains("commons-modal")).toBe(true);
+		expect(modal.titleEl.textContent).toBe("Edit Link");
+		expect(modal.contentEl.querySelector(".steady-links-modal-key-hint-line")).toBeNull();
+		modal.close();
+	});
+
 	it("renders both a Wikilink and a Markdown button", () => {
 		const { wikiBtn, mdBtn } = openModal();
 		expect(wikiBtn).toBeTruthy();

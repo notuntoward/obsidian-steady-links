@@ -39,6 +39,23 @@ describe("Debug flag compliance", () => {
 		expect(offenders).toEqual([]);
 	});
 
+	describe("Modal focus window scoping", () => {
+		it("does not use main-window globals in suggestion focus and Tab navigation", () => {
+			const modal = readFileSync(join(__dirname, "..", "src", "EditLinkModal.ts"), "utf8");
+			const suggest = readFileSync(join(__dirname, "..", "src", "FileSuggest.ts"), "utf8");
+			const sections = [
+				modal.slice(modal.indexOf("const modalKeydownHandler"), modal.indexOf("this.modalEl.addEventListener")),
+				modal.slice(modal.indexOf("focusSuggestedLinkText()"), modal.indexOf("setInitialFocus() {")),
+				suggest.slice(suggest.indexOf("private applySelectedSuggestion"), suggest.indexOf("get isSuggestOpen")),
+			];
+			for (const section of sections) {
+				expect(section.length).toBeGreaterThan(0);
+				const withoutComments = section.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, "");
+				expect(withoutComments).not.toMatch(/(?<![\w.])(?:document|window|navigator)\s*\./);
+			}
+		});
+	});
+
 	it("sanity check: the scan actually finds the known debug flags (so a rename doesn't silently disable this test)", () => {
 		const srcDir = join(__dirname, "..", "src");
 		const files = readdirSync(srcDir).filter((f) => f.endsWith(".ts"));

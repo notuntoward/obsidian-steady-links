@@ -309,6 +309,28 @@ describe("renderSuggestionItem — mode-aware hint bar", () => {
 		expect(hints.length).toBe(1);
 		expect(hints[0].textContent).toContain("to accept");
 	});
+
+	it("uses grouped commons hints only for the modal while preserving both modes", () => {
+		const container = document.createElement("div");
+		container.className = "suggestion-container";
+		const el = document.createElement("div");
+		container.appendChild(el);
+		const item: SuggestionItem = { type: "file", basename: "note", name: "note.md", extension: "md" };
+
+		renderSuggestionItem(item, el, "note", app as any, true);
+		let hint = container.querySelector(".steady-links-modal-hints");
+		expect(hint?.textContent).toBe("Type # to link heading Type ^ to link blocks Type | to change display text");
+		expect(hint?.querySelectorAll(".steady-links-modal-key-hint")).toHaveLength(3);
+
+		renderSuggestionItem(item, el, "#intro", app as any, true);
+		hint = container.querySelector(".steady-links-modal-hints");
+		expect(hint?.textContent).toBe("↵ to accept");
+		expect(container.querySelectorAll(".steady-links-hint")).toHaveLength(1);
+
+		renderSuggestionItem(item, el, "note", app as any);
+		expect(container.querySelector(".steady-links-modal-hints")).toBeNull();
+		expect(container.querySelector(".steady-links-hint")?.textContent).toContain("to link heading");
+	});
 });
 
 // ---------------------------------------------------------------------------

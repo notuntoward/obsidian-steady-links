@@ -1,5 +1,5 @@
 import { ownerWindow, setTimeoutIn } from "commons/windows";
-import { renderHighlightedText } from "commons/modal";
+import { renderHighlightedText, renderKeyHints } from "commons/modal";
 import { App, TFile } from "obsidian";
 import { SuggestionItem } from "./types";
 import { isUrl } from "./utils";
@@ -523,7 +523,8 @@ export function renderSuggestionItem(
 	item: SuggestionItem,
 	el: HTMLElement,
 	currentQuery: string,
-	app: App
+	app: App,
+	useModalHints = false
 ): void {
 	el.addClass("mod-complex");
 	const content = el.createDiv({ cls: "suggestion-content" });
@@ -604,10 +605,19 @@ export function renderSuggestionItem(
 	// Match that exactly rather than always showing the file-mode hints.
 	const container = el.closest(".suggestion-container");
 	if (container) {
-		let hintEl = container.querySelector(".steady-links-hint");
-		if (hintEl) hintEl.remove();
-		hintEl = container.createDiv({ cls: "steady-links-hint" });
-		if (parsed.type === "file") {
+		const existingHint = container.querySelector(".steady-links-hint");
+		if (existingHint) existingHint.remove();
+		const hintEl = container.createDiv({ cls: "steady-links-hint" });
+		if (useModalHints) {
+			hintEl.addClass("steady-links-modal-hints");
+			renderKeyHints(hintEl, [parsed.type === "file" ? [
+				{ key: "Type #", action: "to link heading" },
+				{ key: "Type ^", action: "to link blocks" },
+				{ key: "Type |", action: "to change display text" },
+			] : [
+				{ key: "↵", action: "to accept" },
+			]], "steady-links-modal-key");
+		} else if (parsed.type === "file") {
 			hintEl.createSpan({ text: "Type ", cls: "steady-links-hint-label" });
 			hintEl.createSpan({ text: "#", cls: "steady-links-hint-key" });
 			hintEl.createSpan({ text: " to link heading   Type ", cls: "steady-links-hint-label" });

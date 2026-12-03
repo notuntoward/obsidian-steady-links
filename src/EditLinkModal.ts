@@ -1,4 +1,5 @@
 import { ownerWindow, readClipboardIn } from "commons/windows";
+import { applyModalAppearance } from "commons/modal";
 import { App, Modal, Setting, TextComponent, ButtonComponent, ToggleComponent, MarkdownView } from "obsidian";
 import { LinkInfo } from "./types";
 import { FileSuggest } from "./FileSuggest";
@@ -31,6 +32,7 @@ export class EditLinkModal extends Modal {
 	wasUrl: boolean;
 	isNewLink: boolean;
 	private shouldPopulateFromClipboard: boolean;
+	private skipDestinationAfterSuggestion = false;
 	clipboardUsedText: boolean;
 	clipboardUsedDest: boolean;
 	conversionNoticeEl!: HTMLElement | null;
@@ -114,11 +116,8 @@ export class EditLinkModal extends Modal {
 		containerEl.addClass("steady-links-edit-modal-container");
 		modalEl.addClass("steady-links-edit-modal-shell");
 		contentEl.addClass("steady-links-edit-modal");
-
-		contentEl.createEl("h4", {
-			text: "Edit Link",
-			cls: "steady-links-modal-heading",
-		});
+		this.titleEl.textContent = "Edit Link";
+		applyModalAppearance(this);
 
 		// Determine initial link type. A wikilink whose destination is
 		// bare-domain-shaped (e.g. my.project.notes) but resolves to an existing
@@ -166,6 +165,11 @@ export class EditLinkModal extends Modal {
 			};
 			text.inputEl.addEventListener("input", textInputHandler);
 			this.eventListeners.push([text.inputEl, "input", textInputHandler]);
+			const textBlurHandler = () => {
+				this.skipDestinationAfterSuggestion = false;
+			};
+			text.inputEl.addEventListener("blur", textBlurHandler);
+			this.eventListeners.push([text.inputEl, "blur", textBlurHandler]);
 		});
 		this.compactSetting(textSetting);
 
@@ -372,6 +376,11 @@ export class EditLinkModal extends Modal {
 				const active = doc.activeElement as HTMLElement;
 				let index = focusable.indexOf(active);
 				if (index === -1) index = 0;
+				if (!e.shiftKey && active === this.textInput.inputEl && this.skipDestinationAfterSuggestion) {
+					const destIndex = focusable.indexOf(this.destInput.inputEl);
+					if (destIndex !== -1) index = destIndex;
+					this.skipDestinationAfterSuggestion = false;
+				}
 
 				const forward = !e.shiftKey;
 				const step = forward ? 1 : -1;
@@ -439,6 +448,12 @@ export class EditLinkModal extends Modal {
 			this.embedToggle.toggleEl,
 			this.applyBtn.buttonEl,
 		].filter((el) => el && el.offsetParent !== null);
+	}
+
+	focusSuggestedLinkText(): void {
+		this.skipDestinationAfterSuggestion = true;
+		this.textInput.inputEl.focus();
+		this.textInput.inputEl.select();
 	}
 
 	setInitialFocus() {
@@ -756,6 +771,7 @@ export class EditLinkModal extends Modal {
 			element.removeEventListener(eventType, handler, useCapture);
 		}
 		this.eventListeners = [];
+		this.skipDestinationAfterSuggestion = false;
 
 		this.clearAliasNotice();
 		this.containerEl.removeClass("steady-links-edit-modal-container");

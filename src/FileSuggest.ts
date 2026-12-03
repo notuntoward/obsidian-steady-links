@@ -176,7 +176,7 @@ export class FileSuggest extends AbstractInputSuggest<SuggestionItem> {
 
 	renderSuggestion(item: SuggestionItem, el: HTMLElement): void {
 		const query = this.inputEl.value;
-		renderSuggestionItem(item, el, query, this.app);
+		renderSuggestionItem(item, el, query, this.app, true);
 	}
 
 	selectSuggestion(item: SuggestionItem, _evt?: MouseEvent | KeyboardEvent): void {
@@ -209,8 +209,7 @@ export class FileSuggest extends AbstractInputSuggest<SuggestionItem> {
 				this.modal.clearAliasNotice();
 			}
 
-			textEl.focus();
-			textEl.select();
+			this.modal.focusSuggestedLinkText();
 			focusMoved = true;
 		}
 

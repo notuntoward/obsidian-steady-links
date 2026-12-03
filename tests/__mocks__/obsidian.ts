@@ -618,6 +618,7 @@ export class Modal {
 	app: App;
 	containerEl: HTMLElement;
 	modalEl: HTMLElement;
+	titleEl: HTMLElement;
 	contentEl: HTMLElement;
 	private _open = false;
 
@@ -626,8 +627,12 @@ export class Modal {
 		// Create mock DOM elements
 		this.containerEl = document.createElement("div");
 		this.modalEl = document.createElement("div");
+		this.modalEl.className = "modal";
+		this.titleEl = document.createElement("div");
+		this.titleEl.className = "modal-title";
 		this.contentEl = document.createElement("div");
 		this.containerEl.appendChild(this.modalEl);
+		this.modalEl.appendChild(this.titleEl);
 		this.modalEl.appendChild(this.contentEl);
 	}
 

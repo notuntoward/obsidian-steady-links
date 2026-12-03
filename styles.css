@@ -116,15 +116,22 @@ body.le-keep-links-steady .cm-cursor {
 	min-width: 0;
 }
 
-.steady-links-edit-modal .steady-links-modal-heading {
-	margin-top: 0;
-	margin-bottom: 10px;
-}
-
 .steady-links-edit-modal .steady-links-apply-row {
 	border-top: none;
 	padding: 8px 0 0;
 	justify-content: flex-end;
+}
+
+@media (max-width: 480px) {
+	.steady-links-edit-modal .steady-links-compact-setting {
+		flex-direction: column;
+		align-items: stretch;
+		gap: var(--size-4-2);
+	}
+
+	.steady-links-edit-modal .steady-links-compact-setting .setting-item-info {
+		flex: 0 1 auto;
+	}
 }
 
 .steady-links-edit-modal .seg-control {
@@ -344,6 +351,28 @@ body.le-keep-links-steady .cm-cursor {
 .steady-links-hint-key {
 	color: var(--text-normal);
 	font-weight: bold;
+}
+
+.steady-links-modal-hints {
+	display: block;
+}
+
+.steady-links-modal-key-hint-line {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: 0 var(--size-4-3);
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+}
+
+.steady-links-modal-key-hint {
+	white-space: nowrap;
+}
+
+.steady-links-modal-key-hint-key {
+	color: var(--text-normal);
+	font-weight: var(--font-semibold);
 }
 
 .suggestion-container.is-flashing {
