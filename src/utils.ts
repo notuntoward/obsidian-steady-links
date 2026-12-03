@@ -1007,6 +1007,7 @@ export function determineLinkFromContext(context: LinkContext): LinkFromContext 
 		// Check if clipboard contains a valid link (wiki, markdown, or URL)
 		const parsedLink = parseClipboardLink(clipboardText);
 		if (parsedLink) {
+			shouldSelectText = true;
 			if (parsedLink.isWiki || parsedLink.text) {
 				// Structured wiki/markdown link — use both text and destination
 				linkText = parsedLink.text;
@@ -1020,7 +1021,6 @@ export function determineLinkFromContext(context: LinkContext): LinkFromContext 
 				linkDest = parsedLink.destination;
 				linkText = parsedLink.destination;
 				shouldBeMarkdown = true;
-				shouldSelectText = true;
 			}
 		} else {
 			// Clipboard has plain text but no link — leave both fields empty.

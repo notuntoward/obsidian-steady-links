@@ -178,8 +178,8 @@ When creating a new link, the modal intelligently pre-fills fields based on your
 | **No selection + clipboard has URL** | Normalized URL | Normalized URL | Markdown | Link text is pre-selected for quick renaming |
 | **No selection + clipboard has custom URI**| Custom-scheme URI | Custom-scheme URI | Markdown | Link text is pre-selected for quick renaming |
 | **No selection + clipboard has file path** | File path | File path | Markdown | Link text is pre-selected for quick renaming |
-| **No selection + clipboard has wikilink** | Text from link | Destination from link | WikiLink | Reuses both text and destination from clipboard |
-| **No selection + clipboard has markdown link**| Text from link | Destination from link | Markdown | Reuses both text and destination from clipboard |
+| **No selection + clipboard has wikilink** | Text from link | Destination from link | WikiLink | Link text is pre-selected for quick renaming |
+| **No selection + clipboard has markdown link**| Text from link | Destination from link | Markdown | Link text is pre-selected for quick renaming |
 | **No selection + clipboard has plain text**| _(empty)_ | _(empty)_ | WikiLink | Plain clipboard text is ignored to prevent stale autofill |
 | **No selection + empty clipboard** | _(empty)_ | _(empty)_ | WikiLink | Opens as a blank draft ready for typing |
 

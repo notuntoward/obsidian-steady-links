@@ -21,7 +21,8 @@
 
 import { describe, it, expect, vi } from "vitest";
 import { EditLinkModal } from "../src/EditLinkModal";
-import { App } from "./__mocks__/obsidian";
+import SteadyLinksPlugin from "../src/main";
+import { App, Editor, MarkdownView } from "./__mocks__/obsidian";
 import { LinkInfo } from "../src/types";
 
 // ---------------------------------------------------------------------------
@@ -76,6 +77,36 @@ function patchObsidianDom() {
 	}
 }
 patchObsidianDom();
+
+describe("Edit link clipboard initialization", () => {
+	it.each([
+		{ clipboard: "[Example](https://example.com)", text: "Example", destination: "https://example.com" },
+		{ clipboard: "[[https://example.com|Example]]", text: "Example", destination: "https://example.com" },
+		{ clipboard: "https://example.com", text: "https://example.com", destination: "https://example.com" },
+	])("selects the link text from $clipboard", async ({ clipboard, text, destination }) => {
+		Object.defineProperty(globalThis.navigator, "clipboard", {
+			value: { readText: vi.fn().mockResolvedValue(clipboard) },
+			writable: true,
+			configurable: true,
+		});
+		const app = new App();
+		const editor = new Editor({ lines: [""], cursor: { line: 0, ch: 0 } });
+		const plugin = new SteadyLinksPlugin(app as any, {} as any);
+		const onOpen = vi.spyOn(EditLinkModal.prototype, "onOpen");
+
+		await (plugin as any).handleEditLinkCommand(editor, new MarkdownView({} as any));
+		const modal = onOpen.mock.instances[0];
+		if (!(modal instanceof EditLinkModal)) throw new Error("Edit link modal did not open");
+		await vi.waitFor(() => expect(modal.textInput.getValue()).toBe(text));
+
+		expect(modal.destInput.getValue()).toBe(destination);
+		expect(document.activeElement).toBe(modal.textInput.inputEl);
+		expect(modal.textInput.inputEl.selectionStart).toBe(0);
+		expect(modal.textInput.inputEl.selectionEnd).toBe(text.length);
+		modal.close();
+		onOpen.mockRestore();
+	});
+});
 
 // ---------------------------------------------------------------------------
 // Helper: open a modal with a wikilink and return it + its buttons
