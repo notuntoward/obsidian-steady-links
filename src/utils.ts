@@ -273,7 +273,7 @@ function isBareDomain(str: string): boolean {
 	if (FILE_EXTENSION_LABELS.has(tld)) return false;
 
 	// Every label (including the TLD) must be a valid DNS label.
-	const labelRe = /^(?!-)[a-z0-9-]{1,63}(?<!-)$/i;
+	const labelRe = /^(?!-)[a-z0-9-]{0,62}[a-z0-9]$/i;
 	return labels.every((label) => labelRe.test(label));
 }
 
