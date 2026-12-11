@@ -90,47 +90,55 @@ body.le-keep-links-steady .cm-cursor {
 /* ── Link Type segmented control ─────────────────────────────────── */
 
 
-.steady-links-edit-modal .steady-links-compact-setting {
-	border-top: none;
-	padding: 4px 0;
-	display: flex;
-	align-items: center;
-	gap: 12px;
-}
-
-.steady-links-edit-modal .steady-links-compact-setting .setting-item-info {
-	flex: 0 0 120px;
-	min-width: 0;
-	padding-right: 0;
-}
-
-.steady-links-edit-modal .steady-links-compact-setting .setting-item-control {
-	flex: 1 1 auto;
-	min-width: 0;
-	padding-left: 0;
-	justify-content: flex-start;
-}
-
 .steady-links-edit-modal .steady-links-full-input {
 	width: 100%;
 	min-width: 0;
 }
 
-.steady-links-edit-modal .steady-links-apply-row {
-	border-top: none;
-	padding: 8px 0 0;
-	justify-content: flex-end;
+.modal.steady-links-edit-modal-shell .steady-links-edit-modal .setting-item.link-embed-checkbox {
+	display: grid;
+	grid-template-columns: 120px auto minmax(0, 1fr);
+	gap: 12px;
+}
+
+.steady-links-edit-modal .link-embed-checkbox .setting-item-info {
+	display: contents;
+}
+
+.steady-links-edit-modal .link-embed-checkbox .setting-item-name {
+	grid-column: 1;
+	grid-row: 1;
+}
+
+.steady-links-edit-modal .link-embed-checkbox .setting-item-control {
+	grid-column: 2;
+	grid-row: 1;
+}
+
+.steady-links-edit-modal .link-embed-checkbox .setting-item-description {
+	grid-column: 3;
+	grid-row: 1;
+	margin-top: 0;
 }
 
 @media (max-width: 480px) {
-	.steady-links-edit-modal .steady-links-compact-setting {
-		flex-direction: column;
-		align-items: stretch;
+	.modal.steady-links-edit-modal-shell .steady-links-edit-modal .setting-item.link-embed-checkbox {
+		grid-template-columns: auto minmax(0, 1fr);
 		gap: var(--size-4-2);
 	}
 
-	.steady-links-edit-modal .steady-links-compact-setting .setting-item-info {
-		flex: 0 1 auto;
+	.steady-links-edit-modal .link-embed-checkbox .setting-item-name {
+		grid-column: 1 / -1;
+	}
+
+	.steady-links-edit-modal .link-embed-checkbox .setting-item-control {
+		grid-column: 1;
+		grid-row: 2;
+	}
+
+	.steady-links-edit-modal .link-embed-checkbox .setting-item-description {
+		grid-column: 2;
+		grid-row: 2;
 	}
 }
 
@@ -182,22 +190,6 @@ body.le-keep-links-steady .cm-cursor {
 .steady-links-edit-modal .seg-btn:not(.seg-btn--active):hover {
 	background: var(--background-modifier-hover) !important;
 	color: var(--text-normal) !important;
-}
-
-/* Focus ring on inactive button — box-shadow so it doesn't change the fill */
-.steady-links-edit-modal .seg-btn:not(.seg-btn--active):focus-visible {
-	outline: none;
-	box-shadow:
-		0 0 0 2px var(--interactive-accent),
-		0 0 6px 2px color-mix(in srgb, var(--interactive-accent) 60%, transparent);
-}
-
-/* Focus ring on active button — slightly brighter fill + halo */
-.steady-links-edit-modal .seg-btn--active:focus-visible {
-	background: color-mix(in srgb, var(--interactive-accent) 80%, white 20%) !important;
-	box-shadow:
-		0 0 0 2px var(--interactive-accent),
-		0 0 6px 2px color-mix(in srgb, var(--interactive-accent) 60%, transparent);
 }
 
 /* Match input text size to editor text */
@@ -279,59 +271,17 @@ body.le-keep-links-steady .cm-cursor {
 	opacity: 0.8;
 }
 
-/* Style embed toggle to be less prominent than Link Type */
-.link-embed-checkbox .setting-item-name {
-	font-size: 0.9em;
-}
-
 .link-embed-checkbox .setting-item-description {
 	font-size: 0.82em;
 	color: var(--text-muted);
 }
 
-/* STRONG focus for Link Type slider + Apply button only */
-.steady-links-edit-modal .setting-item-control .toggle,
-.steady-links-edit-modal .setting-item-control .checkbox-container,
-.steady-links-edit-modal .setting-item-control .toggle-component,
-.steady-links-edit-modal .setting-item-control .mod-cta {
-	transition:
-		box-shadow 0.1s ease-out,
-		transform 0.1s ease-out,
-		background-color 0.1s ease-out;
-}
-
-/* Focused: obvious change in fill, border, and size */
 .steady-links-edit-modal .setting-item-control .toggle:focus-visible,
 .steady-links-edit-modal .setting-item-control .checkbox-container:focus-visible,
 .steady-links-edit-modal .setting-item-control .toggle-component:focus-visible {
 	outline: none;
 	transform: scale(1.05);
-	box-shadow:
-		0 0 0 2px var(--interactive-accent),
-		0 0 6px 2px color-mix(in srgb, var(--interactive-accent) 60%, transparent);
-	border-color: var(--interactive-accent);
-	border-width: 2px;
-	border-style: solid;
-	background-color: color-mix(
-		in srgb,
-		var(--interactive-accent) 20%,
-		var(--background-primary) 80%
-	);
-}
-
-/* Special handling for Apply button to ensure text visibility */
-.steady-links-edit-modal .setting-item-control .mod-cta:focus-visible {
-	outline: none;
-	transform: scale(1.05);
-	box-shadow:
-		0 0 0 2px var(--interactive-accent),
-		0 0 6px 2px color-mix(in srgb, var(--interactive-accent) 60%, transparent),
-		inset 0 1px 0 color-mix(in srgb, white 20%, transparent);
-	border-color: var(--interactive-accent);
-	border-width: 2px;
-	border-style: solid;
-	background-color: var(--interactive-accent);
-	color: var(--text-on-accent) !important;
+	box-shadow: 0 0 0 3px var(--background-modifier-border-focus);
 }
 
 /* ── Suggestion Popup Hint & Flashing ─────────────────────────────── */

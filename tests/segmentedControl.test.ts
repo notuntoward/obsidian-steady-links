@@ -227,6 +227,10 @@ describe("Link Type segmented control — structure", () => {
 	it("uses the shared modal frame and native title without a shortcut footer", () => {
 		const { modal } = openModal();
 		expect(modal.modalEl.classList.contains("commons-modal")).toBe(true);
+		expect(modal.modalEl.classList.contains("commons-modal-compact")).toBe(true);
+		expect(modal.modalEl.classList.contains("commons-modal-button-focus")).toBe(true);
+		expect(modal.contentEl.querySelectorAll(".commons-modal-compact-setting")).toHaveLength(4);
+		expect(modal.contentEl.querySelector(".commons-modal-compact-actions")).not.toBeNull();
 		expect(modal.titleEl.textContent).toBe("Edit Link");
 		expect(modal.contentEl.querySelector(".steady-links-modal-key-hint-line")).toBeNull();
 		modal.close();

@@ -87,7 +87,7 @@ export class EditLinkModal extends Modal {
 	}
 
 	private compactSetting(s: Setting) {
-		s.settingEl.addClass("steady-links-compact-setting");
+		s.settingEl.addClass("commons-modal-compact-setting");
 	}
 
 	/**
@@ -117,7 +117,7 @@ export class EditLinkModal extends Modal {
 		modalEl.addClass("steady-links-edit-modal-shell");
 		contentEl.addClass("steady-links-edit-modal");
 		this.titleEl.textContent = "Edit Link";
-		applyModalAppearance(this);
+		applyModalAppearance(this, { size: "compact", buttonFocus: true });
 
 		// Determine initial link type. A wikilink whose destination is
 		// bare-domain-shaped (e.g. my.project.notes) but resolves to an existing
@@ -355,7 +355,7 @@ export class EditLinkModal extends Modal {
 					this.submit();
 				});
 		});
-		applyRowSetting.settingEl.addClass("steady-links-apply-row");
+		applyRowSetting.settingEl.addClass("commons-modal-compact-actions");
 
 		// Key handling
 		const modalKeydownHandler = (e: KeyboardEvent) => {
