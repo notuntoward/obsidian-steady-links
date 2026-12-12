@@ -117,7 +117,7 @@ No hand-editing raw markdown syntax. No mismatched brackets. No manual percent-e
 
 ### Modal Controls & Features
 
-- **Link Text**: The visible label of the link.
+- **Link Text**: The visible label of the link. Use the expand button for more editing space; focus returns to the text with its selection preserved. Text containing line breaks opens expanded. Remaining line breaks become spaces when you apply the link. In the expanded field, `Shift+Enter` adds a line break and `Enter` applies.
 - **Destination**: The target of the link—a note, heading, block reference, web URL, custom URI scheme (`onenote:`, `vscode://`, `obsidian://`), or local file path.
 - After accepting a destination suggestion that fills Link Text, edit the selected title and press `Tab` to move to Link Type. Normal tab order resumes afterward.
 - **Link Type (Segmented Control)**:

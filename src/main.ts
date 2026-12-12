@@ -1,7 +1,7 @@
 import { ownerWindow, setTimeoutIn, requestFrameIn, readClipboardIn, writeClipboardIn } from "commons/windows";
 import { getEditorLeafLocations } from "commons/workspace";
 import { getExternalFilePath } from "commons/links";
-import { Plugin, Editor, MarkdownView, Notice, FileSystemAdapter, TFile, Menu, Platform, ItemView } from "obsidian";
+import { Plugin, Editor, MarkdownView, Notice, FileSystemAdapter, TFile, Menu, Platform, ItemView, type EditorPosition } from "obsidian";
 import { Extension, EditorSelection } from "@codemirror/state";
 import { EditLinkModal } from "./EditLinkModal";
 import { EditorFileSuggest } from "./EditorFileSuggest";
@@ -582,24 +582,23 @@ export default class SteadyLinksPlugin extends Plugin {
 	 */
 	private applyLinkEdit(
 		editor: Editor,
-		line: number,
-		start: number,
-		end: number,
+		from: EditorPosition,
+		to: EditorPosition,
 		result: LinkInfo,
 		enteredFromLeft: boolean
 	): { line: number; ch: number } {
 		const replacement = buildLinkText(result);
 
-		editor.replaceRange(replacement, { line: line, ch: start }, { line: line, ch: end });
+		editor.replaceRange(replacement, from, to);
 
 		const cursorPos = computeCloseCursorPosition({
-			linkStart: start,
-			linkEnd: start + replacement.length,
-			lineLength: editor.getLine(line).length,
-			line,
+			linkStart: from.ch,
+			linkEnd: from.ch + replacement.length,
+			lineLength: editor.getLine(from.line).length,
+			line: from.line,
 			preferRight: !enteredFromLeft,
 			lineCount: editor.lineCount(),
-			prevLineLength: line > 0 ? editor.getLine(line - 1).length : 0,
+			prevLineLength: from.line > 0 ? editor.getLine(from.line - 1).length : 0,
 		});
 
 		return cursorPos;
@@ -939,9 +938,11 @@ export default class SteadyLinksPlugin extends Plugin {
 	private async handleEditLinkCommand(editor: Editor, view: MarkdownView): Promise<void> {
 		const cursor = editor.getCursor();
 		const line = editor.getLine(cursor.line);
+		const spansLines = editor.somethingSelected() &&
+			editor.getCursor("from").line !== editor.getCursor("to").line;
 
 		// Detect existing link at cursor
-		const existingLink = detectLinkAtCursor(line, cursor.ch);
+		const existingLink = spansLines ? null : detectLinkAtCursor(line, cursor.ch);
 
 		if (existingLink) {
 			// Editing existing link
@@ -1079,6 +1080,9 @@ export default class SteadyLinksPlugin extends Plugin {
 		line: string
 	): Promise<void> {
 		const selection = editor.getSelection();
+		const selectionRange = editor.somethingSelected()
+			? { from: editor.getCursor("from"), to: editor.getCursor("to") }
+			: null;
 		let clipboardText = "";
 
 		try {
@@ -1120,17 +1124,15 @@ export default class SteadyLinksPlugin extends Plugin {
 		};
 
 		// Determine range for new link (selection, URL, or cursor position)
-		let start = cursor.ch;
-		let end = cursor.ch;
+		let from = cursor;
+		let to = cursor;
 
-		if (editor.somethingSelected()) {
-			const selStart = editor.getCursor("from");
-			const selEnd = editor.getCursor("to");
-			start = selStart.ch;
-			end = selEnd.ch;
+		if (selectionRange) {
+			from = selectionRange.from;
+			to = selectionRange.to;
 		} else if (cursorUrl || cursorFileLink) {
-			start = linkContext.start;
-			end = linkContext.end;
+			from = { line: cursor.line, ch: linkContext.start };
+			to = { line: cursor.line, ch: linkContext.end };
 		}
 
 		new EditLinkModal(
@@ -1139,9 +1141,8 @@ export default class SteadyLinksPlugin extends Plugin {
 			(result: LinkInfo) => {
 				const cursorPos = this.applyLinkEdit(
 					editor,
-					cursor.line,
-					start,
-					end,
+					from,
+					to,
 					result,
 					true // enteredFromLeft
 				);

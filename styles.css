@@ -95,6 +95,62 @@ body.le-keep-links-steady .cm-cursor {
 	min-width: 0;
 }
 
+.steady-links-edit-modal .steady-links-text-setting .setting-item-control {
+	flex-direction: column;
+	align-items: stretch;
+}
+
+@media (min-width: 481px) {
+	.modal.steady-links-edit-modal-shell .steady-links-edit-modal .setting-item.steady-links-text-setting.is-expanded {
+		align-items: flex-start;
+	}
+}
+
+.steady-links-edit-modal .steady-links-text-wrapper {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--size-4-2, 8px);
+	width: 100%;
+	min-width: 0;
+}
+
+.steady-links-edit-modal .steady-links-link-text {
+	box-sizing: border-box;
+	flex: 1 1 auto;
+	height: var(--input-height, 2.5em);
+	min-height: 0;
+	overflow: hidden;
+	resize: none;
+	white-space: pre;
+	font-size: var(--font-text-size);
+	font-family: var(--font-text);
+}
+
+.steady-links-edit-modal .steady-links-link-text.is-expanded {
+	height: min(12em, 40vh);
+	min-height: 6em;
+	max-height: 40vh;
+	overflow: auto;
+	resize: vertical;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.steady-links-edit-modal .steady-links-text-expand {
+	flex: none;
+	margin-top: 2px;
+}
+
+.steady-links-edit-modal .steady-links-text-line-break-notice {
+	width: 100%;
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+}
+
+.steady-links-edit-modal .steady-links-text-line-break-notice[hidden] {
+	display: none;
+}
+
 .modal.steady-links-edit-modal-shell .steady-links-edit-modal .setting-item.link-embed-checkbox {
 	display: grid;
 	grid-template-columns: 120px auto minmax(0, 1fr);

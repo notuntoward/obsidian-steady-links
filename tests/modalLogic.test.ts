@@ -283,6 +283,11 @@ describe('computeConversionNotice', () => {
 // validateSubmission Tests
 // ============================================================================
 describe('validateSubmission', () => {
+	it('normalizes line breaks without collapsing spaces within a line', () => {
+		const result = validateSubmission('  first  words \r\n\r\n second\nthird  ', 'note');
+		expect(result.finalText).toBe('first  words second third');
+	});
+
 	it('should reject empty destination', () => {
 		const result = validateSubmission('Link Text', '');
 		expect(result.valid).toBe(false);

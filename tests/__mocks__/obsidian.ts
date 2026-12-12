@@ -12,6 +12,7 @@
  */
 
 import { StateField } from "@codemirror/state";
+export * from "commons/testing";
 
 if (typeof window !== "undefined" && typeof document !== "undefined") {
 	Object.defineProperty(globalThis, "activeDocument", { configurable: true, get: () => document });
@@ -374,8 +375,7 @@ export class Editor {
 		if (!this.state.selection) return "";
 		const { from, to } = this.state.selection;
 		if (from.line !== to.line) {
-			// Multi-line selection (simplified)
-			return this.state.lines.slice(from.line, to.line + 1).join("\n");
+			return this.getRange(from, to);
 		}
 		return this.state.lines[from.line]?.slice(from.ch, to.ch) ?? "";
 	}

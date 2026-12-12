@@ -255,7 +255,7 @@ export interface SubmitValidation {
  * @returns Validation result with final values or error.
  */
 export function validateSubmission(linkText: string, linkDest: string): SubmitValidation {
-	const trimmedText = linkText.trim();
+	const trimmedText = linkText.replace(/\s*[\r\n]+\s*/g, " ").trim();
 	const trimmedDest = linkDest.trim();
 
 	if (!trimmedDest) {

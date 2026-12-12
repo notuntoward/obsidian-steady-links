@@ -9,7 +9,7 @@ export default defineConfig({
 		headless: true,
 	},
 	webServer: {
-		command: "npx vite --host 127.0.0.1 --port 4173",
+		command: "npx vite --config vitest.config.mts --host 127.0.0.1 --port 4173",
 		port: 4173,
 		reuseExistingServer: true,
 		timeout: 120_000,

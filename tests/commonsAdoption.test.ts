@@ -5,7 +5,7 @@ import { FileSuggest } from "../src/FileSuggest";
 import { findVisibleSuggestionContainer } from "../src/suggestionLogic";
 import { EditLinkModal } from "../src/EditLinkModal";
 import SteadyLinksPlugin from "../src/main";
-import { App, MarkdownView } from "./__mocks__/obsidian";
+import { App, MarkdownView, TextAreaComponent } from "./__mocks__/obsidian";
 import * as workspaceCommons from "commons/workspace";
 import * as windowsCommons from "commons/windows";
 
@@ -71,7 +71,9 @@ describe("commons adoption: EditLinkModal owner-window clipboard and activeEleme
 		const app = new App();
 		const linkInfo = { text: "", destination: "", isWiki: true, isEmbed: false };
 		const modal = new EditLinkModal(app as any, linkInfo, vi.fn(), false, null, true, vi.fn(), true);
-		modal.textInput = { setValue: vi.fn() } as any;
+		modal.textInput = new TextAreaComponent(modal.contentEl) as any;
+		(modal as any).textExpandButton = document.createElement("button");
+		(modal as any).textLineBreakNotice = document.createElement("div");
 		modal.destInput = { setValue: vi.fn() } as any;
 		(modal as any).updateUIState = vi.fn();
 

@@ -1,6 +1,6 @@
 import { ownerWindow, readClipboardIn } from "commons/windows";
 import { applyModalAppearance } from "commons/modal";
-import { App, Modal, Setting, TextComponent, ButtonComponent, ToggleComponent, MarkdownView } from "obsidian";
+import { App, Modal, Setting, TextComponent, TextAreaComponent, ButtonComponent, ToggleComponent, MarkdownView, setIcon } from "obsidian";
 import { LinkInfo } from "./types";
 import { FileSuggest } from "./FileSuggest";
 import {
@@ -39,8 +39,11 @@ export class EditLinkModal extends Modal {
 	textModifiedByUser: boolean = false;
 	private aliasNoticeEl: HTMLElement | null = null;
 
-	textInput!: TextComponent;
+	textInput!: TextAreaComponent;
 	destInput!: TextComponent;
+	private textExpandButton!: HTMLButtonElement;
+	private textLineBreakNotice!: HTMLElement;
+	private textExpanded = false;
 	fileSuggest!: FileSuggest;
 	typeSetting!: Setting;
 	/** Segmented-control button for Wikilink */
@@ -152,12 +155,38 @@ export class EditLinkModal extends Modal {
 		}
 
 		// Link Text
-		const textSetting = new Setting(contentEl).setName("Link Text").addText((text) => {
+		const textSetting = new Setting(contentEl).setName("Link Text");
+		textSetting.settingEl.addClass("steady-links-text-setting");
+		textSetting.then((setting) => {
+			const wrapper = setting.controlEl.createDiv({ cls: "steady-links-text-wrapper" });
+			const text = new TextAreaComponent(wrapper);
 			this.textInput = text;
 			text.setValue(this.link.text);
 			text.inputEl.addClass("steady-links-full-input");
+			text.inputEl.addClass("steady-links-link-text");
+			text.inputEl.setAttribute("aria-label", "Link Text");
+			text.inputEl.rows = 1;
+			this.textExpandButton = wrapper.createEl("button", {
+				cls: "clickable-icon steady-links-text-expand",
+			});
+			this.textExpandButton.type = "button";
+			this.textLineBreakNotice = setting.controlEl.createDiv({
+				cls: "steady-links-text-line-break-notice",
+				text: "Line breaks will become spaces on Apply",
+			});
+			this.textLineBreakNotice.setAttribute("role", "status");
+			const expandHandler = () => {
+				const expanding = !this.textExpanded;
+				this.setTextExpanded(expanding);
+				if (expanding) text.inputEl.focus();
+			};
+			this.textExpandButton.addEventListener("click", expandHandler);
+			this.eventListeners.push([this.textExpandButton, "click", expandHandler]);
+			this.setTextExpanded(/[\r\n]/.test(text.getValue()));
+			this.updateTextLineBreakNotice();
 			const textInputHandler = () => {
 				this.textModifiedByUser = true;
+				this.updateTextLineBreakNotice();
 				this.clearAliasNotice();
 				this.clearValidationErrors();
 				this.updateUIState();
@@ -401,9 +430,16 @@ export class EditLinkModal extends Modal {
 
 			// Enter
 			if (e.key === "Enter") {
+				if (e.isComposing) return;
 				const isOpen = this.fileSuggest.isSuggestOpen;
 				if (isOpen) return; // let suggester handle Enter
 
+				if (e.target === this.textExpandButton) {
+					e.preventDefault();
+					this.textExpandButton.click();
+					return;
+				}
+				if (e.target === this.textInput.inputEl && this.textExpanded && e.shiftKey) return;
 				e.preventDefault();
 				this.submit();
 				return;
@@ -443,6 +479,7 @@ export class EditLinkModal extends Modal {
 		const activeTypeBtn = this.isWiki ? this.wikiBtnEl : this.mdBtnEl;
 		return [
 			this.textInput.inputEl,
+			this.textExpandButton,
 			this.destInput.inputEl,
 			activeTypeBtn,
 			this.embedToggle.toggleEl,
@@ -450,8 +487,26 @@ export class EditLinkModal extends Modal {
 		].filter((el) => el && el.offsetParent !== null);
 	}
 
+	private setTextExpanded(expanded: boolean): void {
+		this.textExpanded = expanded;
+		this.textInput.inputEl.classList.toggle("is-expanded", expanded);
+		this.textInput.inputEl.closest(".steady-links-text-setting")?.classList.toggle("is-expanded", expanded);
+		this.textInput.inputEl.wrap = expanded ? "soft" : "off";
+		this.textExpandButton.setAttribute("aria-expanded", String(expanded));
+		const label = expanded ? "Collapse link text" : "Expand link text";
+		this.textExpandButton.setAttribute("aria-label", label);
+		this.textExpandButton.setAttribute("title", label);
+		setIcon(this.textExpandButton, expanded ? "minimize-2" : "maximize-2");
+	}
+
+	private updateTextLineBreakNotice(): void {
+		this.textLineBreakNotice.hidden = !/[\r\n]/.test(this.textInput.getValue());
+	}
+
 	focusSuggestedLinkText(): void {
 		this.skipDestinationAfterSuggestion = true;
+		this.updateTextLineBreakNotice();
+		if (/[\r\n]/.test(this.textInput.getValue())) this.setTextExpanded(true);
 		this.textInput.inputEl.focus();
 		this.textInput.inputEl.select();
 	}
@@ -493,6 +548,8 @@ export class EditLinkModal extends Modal {
 				if (!this.link.text.trim()) {
 					this.textInput.setValue(parsedLink.text);
 					this.link.text = parsedLink.text;
+					this.setTextExpanded(/[\r\n]/.test(parsedLink.text));
+					this.updateTextLineBreakNotice();
 				}
 
 				if (!this.link.destination.trim()) {

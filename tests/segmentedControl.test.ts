@@ -140,6 +140,136 @@ function openModal(linkOverrides: Partial<LinkInfo> = {}) {
 	return { modal, wikiBtn, mdBtn, onSubmit };
 }
 
+describe("Expandable link text", () => {
+	it("opens multiline text expanded and retains its selection through toggles", () => {
+		const { modal, onSubmit } = openModal({ text: "First paragraph\n\nSecond paragraph" });
+		const input = modal.textInput.inputEl;
+		const button = modal.contentEl.querySelector<HTMLButtonElement>(".steady-links-text-expand")!;
+		expect(input.tagName).toBe("TEXTAREA");
+		expect(input.value).toBe("First paragraph\n\nSecond paragraph");
+		expect(button.getAttribute("aria-expanded")).toBe("true");
+		expect(modal.contentEl.textContent).toContain("Line breaks will become spaces on Apply");
+		input.focus();
+		input.setSelectionRange(2, 8);
+		button.click();
+		expect(button.getAttribute("aria-expanded")).toBe("false");
+		button.click();
+		expect(input.selectionStart).toBe(2);
+		expect(input.selectionEnd).toBe(8);
+		input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+		expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ text: "First paragraph Second paragraph" }));
+	});
+
+	it("returns focus and the existing selection to link text after keyboard expansion", () => {
+		const { modal, onSubmit } = openModal({ text: "Short" });
+		const input = modal.textInput.inputEl;
+		const button = modal.contentEl.querySelector<HTMLButtonElement>(".steady-links-text-expand")!;
+		for (const element of [input, button]) {
+			Object.defineProperty(element, "offsetParent", { configurable: true, value: modal.modalEl });
+		}
+		input.focus();
+		input.setSelectionRange(1, 3);
+		input.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true }));
+		expect(document.activeElement).toBe(button);
+		button.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+		expect(button.getAttribute("aria-expanded")).toBe("true");
+		expect(document.activeElement).toBe(input);
+		expect(input.selectionStart).toBe(1);
+		expect(input.selectionEnd).toBe(3);
+		expect(onSubmit).not.toHaveBeenCalled();
+		modal.close();
+	});
+
+	it("returns focus after clicking expand but not when collapsing", () => {
+		const { modal } = openModal({ text: "Short" });
+		const input = modal.textInput.inputEl;
+		const button = modal.contentEl.querySelector<HTMLButtonElement>(".steady-links-text-expand")!;
+		input.focus();
+		input.setSelectionRange(2, 2);
+		button.focus();
+		button.click();
+		expect(document.activeElement).toBe(input);
+		expect(input.selectionStart).toBe(2);
+		expect(input.selectionEnd).toBe(2);
+		button.focus();
+		button.click();
+		expect(document.activeElement).toBe(button);
+		expect(button.getAttribute("aria-expanded")).toBe("false");
+		modal.close();
+	});
+
+	it("does not steal initial destination focus when text opens expanded", () => {
+		const { modal } = openModal({ text: "First\nSecond", destination: "" });
+		expect(document.activeElement).toBe(modal.destInput.inputEl);
+		modal.close();
+	});
+
+	it("allows Shift+Enter when expanded and warns only while line breaks remain", () => {
+		const { modal, onSubmit } = openModal({ text: "Short" });
+		const input = modal.textInput.inputEl;
+		const button = modal.contentEl.querySelector<HTMLButtonElement>(".steady-links-text-expand")!;
+		const notice = modal.contentEl.querySelector<HTMLElement>(".steady-links-text-line-break-notice")!;
+		expect(notice.hidden).toBe(true);
+		button.click();
+		const shiftEnter = new KeyboardEvent("keydown", { key: "Enter", shiftKey: true, bubbles: true, cancelable: true });
+		input.dispatchEvent(shiftEnter);
+		expect(shiftEnter.defaultPrevented).toBe(false);
+		const composingEnter = new KeyboardEvent("keydown", { key: "Enter", isComposing: true, bubbles: true, cancelable: true });
+		input.dispatchEvent(composingEnter);
+		expect(composingEnter.defaultPrevented).toBe(false);
+		expect(onSubmit).not.toHaveBeenCalled();
+		input.value = "First\nSecond";
+		input.dispatchEvent(new Event("input", { bubbles: true }));
+		expect(notice.hidden).toBe(false);
+		input.value = "First Second";
+		input.dispatchEvent(new Event("input", { bubbles: true }));
+		expect(notice.hidden).toBe(true);
+		modal.close();
+	});
+
+	it("replaces exactly the selected paragraphs when applying a new link", async () => {
+		Object.defineProperty(globalThis.navigator, "clipboard", {
+			value: { readText: vi.fn().mockResolvedValue("https://example.com") },
+			writable: true,
+			configurable: true,
+		});
+		const app = new App();
+		const editor = new Editor({ lines: ["Before first", "", "second after"] });
+		editor.setSelection({ line: 0, ch: 7 }, { line: 2, ch: 6 });
+		const plugin = new SteadyLinksPlugin(app as any, {} as any);
+		const onOpen = vi.spyOn(EditLinkModal.prototype, "onOpen");
+		await (plugin as any).handleEditLinkCommand(editor, new MarkdownView({} as any));
+		const modal = onOpen.mock.instances[0];
+		if (!(modal instanceof EditLinkModal)) throw new Error("Edit link modal did not open");
+		expect(modal.link.text).toBe("first\n\nsecond");
+		modal.submit();
+		expect(editor.getLine(0)).toBe("Before [first second](https://example.com) after");
+		expect(editor.lineCount()).toBe(1);
+		onOpen.mockRestore();
+	});
+
+	it("treats a multi-line selection ending inside a link as a new link", async () => {
+		Object.defineProperty(globalThis.navigator, "clipboard", {
+			value: { readText: vi.fn().mockResolvedValue("https://example.com") },
+			writable: true,
+			configurable: true,
+		});
+		const editor = new Editor({ lines: ["Before first", "[[Note]] after"] });
+		editor.setSelection({ line: 0, ch: 7 }, { line: 1, ch: 6 });
+		const plugin = new SteadyLinksPlugin(new App() as any, {} as any);
+		const onOpen = vi.spyOn(EditLinkModal.prototype, "onOpen");
+		await (plugin as any).handleEditLinkCommand(editor, new MarkdownView({} as any));
+		const modal = onOpen.mock.instances[0];
+		if (!(modal instanceof EditLinkModal)) throw new Error("Edit link modal did not open");
+		expect(modal.link.text).toBe("first\n[[Note");
+		modal.textInput.setValue("Edited");
+		modal.submit();
+		expect(editor.getLine(0)).toBe("Before [Edited](https://example.com)]] after");
+		expect(editor.lineCount()).toBe(1);
+		onOpen.mockRestore();
+	});
+});
+
 describe("Edit link focus after selecting a destination", () => {
 	function setup() {
 		const { modal, wikiBtn } = openModal({ text: "", destination: "" });

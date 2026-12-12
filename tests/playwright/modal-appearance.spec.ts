@@ -7,6 +7,52 @@ const commonsSource = readFileSync(resolve("node_modules/commons/src/modal/appea
 const commonsCss = /style\.textContent = `([\s\S]*?)`;/u.exec(commonsSource)?.[1];
 if (!commonsCss) throw new Error("Could not read the commons modal stylesheet");
 
+for (const key of ["Enter", "Space"]) {
+	test(`expanding link text with ${key} returns focus and preserves selection`, async ({ page }) => {
+		await page.goto("/tests/playwright/index.html");
+		await page.waitForFunction(() => Boolean(window.__steadyLinksHarness));
+		await page.evaluate(async () => {
+			const createChild = (parent: HTMLElement, tag: string, opts?: { cls?: string; text?: string }) => {
+				const child = parent.ownerDocument.createElement(tag);
+				if (opts?.cls) child.className = opts.cls;
+				if (opts?.text) child.textContent = opts.text;
+				parent.appendChild(child);
+				return child;
+			};
+			Object.defineProperties(HTMLElement.prototype, {
+				empty: { configurable: true, value: function (this: HTMLElement) { this.replaceChildren(); } },
+				addClass: { configurable: true, value: function (this: HTMLElement, cls: string) { this.classList.add(cls); } },
+				removeClass: { configurable: true, value: function (this: HTMLElement, cls: string) { this.classList.remove(cls); } },
+				hasClass: { configurable: true, value: function (this: HTMLElement, cls: string) { return this.classList.contains(cls); } },
+				createEl: { configurable: true, value: function (this: HTMLElement, tag: string, opts?: { cls?: string; text?: string }) { return createChild(this, tag, opts); } },
+				createDiv: { configurable: true, value: function (this: HTMLElement, opts?: { cls?: string; text?: string }) { return createChild(this, "div", opts); } },
+				createSpan: { configurable: true, value: function (this: HTMLElement, opts?: { cls?: string; text?: string }) { return createChild(this, "span", opts); } },
+			});
+			const mockPath = "/tests/__mocks__/obsidian.ts";
+			const modalPath = "/src/EditLinkModal.ts";
+			const { App } = await import(mockPath);
+			const { EditLinkModal } = await import(modalPath);
+			new EditLinkModal(new App(), {
+				text: "Some label",
+				destination: "Note",
+				isWiki: true,
+				isEmbed: false,
+			}, () => {}).open();
+		});
+		const input = page.locator("textarea.steady-links-link-text");
+		const button = page.locator(".steady-links-text-expand");
+		await input.focus();
+		await input.evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(1, 4));
+		await page.keyboard.press("Tab");
+		await expect(button).toBeFocused();
+		await page.keyboard.press(key);
+		await expect(input).toBeFocused();
+		expect(await input.evaluate((el: HTMLTextAreaElement) => [el.selectionStart, el.selectionEnd])).toEqual([1, 4]);
+		await page.keyboard.type("X");
+		await expect(input).toHaveValue("SX label");
+	});
+}
+
 for (const theme of ["light", "dark"] as const) {
 	for (const width of [1000, 360]) {
 		test(`modal appearance preserves controls and hints: ${theme}, ${width}px`, async ({ page }, testInfo) => {
@@ -15,7 +61,7 @@ for (const theme of ["light", "dark"] as const) {
 				<div class="modal commons-modal commons-modal-compact commons-modal-button-focus steady-links-edit-modal-shell">
 					<div class="modal-title">Edit Link</div>
 					<div class="modal-content steady-links-edit-modal">
-						<div class="setting-item commons-modal-compact-setting"><div class="setting-item-info"><div class="setting-item-name">Link Text</div></div><div class="setting-item-control"><input class="steady-links-full-input" value="Project overview"></div></div>
+						<div class="setting-item commons-modal-compact-setting steady-links-text-setting"><div class="setting-item-info"><div class="setting-item-name">Link Text</div></div><div class="setting-item-control"><div class="steady-links-text-wrapper"><textarea class="steady-links-full-input steady-links-link-text" rows="1" wrap="off" aria-label="Link Text">Project overview</textarea><button type="button" class="clickable-icon steady-links-text-expand" aria-label="Expand link text">+</button></div><div class="steady-links-text-line-break-notice" hidden>Line breaks will become spaces on Apply</div></div></div>
 						<div class="setting-item commons-modal-compact-setting"><div class="setting-item-info"><div class="setting-item-name">Destination</div></div><div class="setting-item-control"><input class="steady-links-full-input" value="Project"></div></div>
 						<div class="suggestion-container"><div class="suggestion-item">Project overview</div><div class="steady-links-hint steady-links-modal-hints"><div class="steady-links-modal-key-hint-line"><span class="steady-links-modal-key-hint"><span class="steady-links-modal-key-hint-key">Type #</span> <span>to link heading</span></span> <span class="steady-links-modal-key-hint"><span class="steady-links-modal-key-hint-key">Type ^</span> <span>to link blocks</span></span> <span class="steady-links-modal-key-hint"><span class="steady-links-modal-key-hint-key">Type |</span> <span>to change display text</span></span></div></div></div>
 						<div class="setting-item commons-modal-compact-setting"><div class="setting-item-info">Link Type</div><div class="setting-item-control"><div class="seg-control"><button class="seg-btn seg-btn--active">Wikilink</button><button class="seg-btn">Markdown</button></div></div></div>
@@ -44,7 +90,7 @@ for (const theme of ["light", "dark"] as const) {
 				.modal:not(.mod-settings) .setting-item:not(.setting-item-heading):where(:not(.setting-group *)):first-child { border-top: none; padding-top: 0; }
 				.modal:not(.mod-settings) .setting-item:not(.setting-item-heading):where(:not(.setting-group *)):last-child { padding-bottom: 0; }
 				.setting-item-control { display: flex; }
-				input { box-sizing: border-box; padding: 6px; background: var(--background-primary); color: var(--text-normal); border: 1px solid var(--background-modifier-border); border-radius: 4px; }
+				input, textarea { box-sizing: border-box; padding: 6px; background: var(--background-primary); color: var(--text-normal); border: 1px solid var(--background-modifier-border); border-radius: 4px; }
 				button { color: var(--text-normal); background: var(--background-modifier-form-field); border: 1px solid var(--background-modifier-border); border-radius: 4px; padding: 6px 12px; outline: none; }
 				button:focus-visible { box-shadow: 0 0 0 3px var(--background-modifier-border-focus); }
 				.mod-cta { background: var(--interactive-accent); color: var(--text-on-accent); }
@@ -93,6 +139,18 @@ for (const theme of ["light", "dark"] as const) {
 			const textInput = page.locator(".steady-links-full-input").first();
 			await textInput.focus();
 			await expect(textInput).toBeFocused();
+			await textInput.evaluate((el: HTMLTextAreaElement) => {
+				el.value = "A deliberately long link label with enough selected text to scroll beyond the visible field.";
+				el.select();
+				el.scrollLeft = el.scrollWidth;
+			});
+			expect(await textInput.evaluate((el: HTMLTextAreaElement) => el.scrollLeft)).toBeGreaterThan(0);
+			await modal.screenshot({ path: testInfo.outputPath(`modal-collapsed-selected-${theme}-${width}.png`) });
+			const collapsedField = await textInput.boundingBox();
+			const collapsedButton = await page.locator(".steady-links-text-expand").boundingBox();
+			expect(collapsedField).not.toBeNull();
+			expect(collapsedButton).not.toBeNull();
+			expect(collapsedButton!.x).toBeGreaterThanOrEqual(collapsedField!.x + collapsedField!.width + 4);
 			const unfocusedScreenshot = await modal.screenshot();
 			const focusShadow = theme === "light"
 				? "rgb(189, 189, 189) 0px 0px 0px 3px"
@@ -109,7 +167,27 @@ for (const theme of ["light", "dark"] as const) {
 			await expect(page.locator(".toggle")).toBeFocused();
 			await expect(page.locator(".toggle")).not.toHaveCSS("box-shadow", "none");
 			await expect(page.locator(".seg-btn--active")).toHaveClass(/seg-btn--active/);
-			await modal.screenshot({ path: testInfo.outputPath(`modal-${theme}-${width}.png`) });
+			await textInput.evaluate((el: HTMLTextAreaElement) => {
+				el.value = "First paragraph with enough text to wrap across several lines in this editor.\n\nSecond paragraph remains visible and editable.";
+				el.wrap = "soft";
+				el.classList.add("is-expanded");
+				el.closest(".steady-links-text-setting")?.classList.add("is-expanded");
+			});
+			await page.locator(".steady-links-text-line-break-notice").evaluate((el: HTMLElement) => { el.hidden = false; });
+			const fieldBox = await textInput.boundingBox();
+			const expandBox = await page.locator(".steady-links-text-expand").boundingBox();
+			const noticeBox = await page.locator(".steady-links-text-line-break-notice").boundingBox();
+			const destinationBox = await page.locator(".steady-links-full-input").last().boundingBox();
+			expect(fieldBox).not.toBeNull();
+			expect(expandBox).not.toBeNull();
+			expect(noticeBox).not.toBeNull();
+			expect(destinationBox).not.toBeNull();
+			expect(fieldBox!.height).toBeGreaterThan(100);
+			expect(expandBox!.x).toBeGreaterThanOrEqual(fieldBox!.x + fieldBox!.width + 4);
+			expect(noticeBox!.y).toBeGreaterThanOrEqual(fieldBox!.y + fieldBox!.height);
+			expect(noticeBox!.y + noticeBox!.height).toBeLessThanOrEqual(destinationBox!.y);
+			expect(await modal.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+			await modal.screenshot({ path: testInfo.outputPath(`modal-expanded-${theme}-${width}.png`) });
 		});
 	}
 }
