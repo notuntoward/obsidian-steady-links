@@ -178,7 +178,16 @@ export class EditLinkModal extends Modal {
 			const expandHandler = () => {
 				const expanding = !this.textExpanded;
 				this.setTextExpanded(expanding);
-				if (expanding) text.inputEl.focus();
+				if (expanding) {
+					text.inputEl.focus();
+					// Clicking the expand button is an explicit request for more
+					// editing space, not for replacing the text. The modal opens
+					// with the whole link text selected, so that selection would
+					// make the first typed character delete the text. Replace it
+					// with a caret at the start; an explicit partial selection
+					// made by the user is left untouched.
+					this.clearFullTextSelection();
+				}
 			};
 			this.textExpandButton.addEventListener("click", expandHandler);
 			this.eventListeners.push([this.textExpandButton, "click", expandHandler]);
@@ -497,6 +506,24 @@ export class EditLinkModal extends Modal {
 		this.textExpandButton.setAttribute("aria-label", label);
 		this.textExpandButton.setAttribute("title", label);
 		setIcon(this.textExpandButton, expanded ? "minimize-2" : "maximize-2");
+	}
+
+	/**
+	 * The modal opens with the whole link text selected. When the user asks
+	 * for the full-size editor, that selection must not survive: the first
+	 * typed character would replace the whole text. Replace a full-text
+	 * selection with a caret at the start; a partial selection the user made
+	 * deliberately is preserved.
+	 */
+	private clearFullTextSelection(): void {
+		const el = this.textInput.inputEl;
+		const length = el.value.length;
+		const isFullSelection =
+			el.selectionStart === 0 &&
+			el.selectionEnd === length &&
+			length > 0;
+		if (!isFullSelection) return;
+		el.setSelectionRange(0, 0);
 	}
 
 	private updateTextLineBreakNotice(): void {
