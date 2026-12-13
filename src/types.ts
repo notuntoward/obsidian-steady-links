@@ -81,4 +81,10 @@ export interface PluginSettings {
 	 * makes the link visually change when the cursor enters it.
 	 */
 	shortenFileLinks: boolean;
+	/**
+	 * When enabled, holding Mod (Ctrl/Cmd) with the cursor on an internal
+	 * Markdown link peeks the target note; releasing closes the preview.
+	 * Enabled by default; turn off to disable the keyboard preview entirely.
+	 */
+	keyboardPeek: boolean;
 }

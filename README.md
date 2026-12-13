@@ -271,6 +271,7 @@ Run **Copy link to current note** or right-click the note's tab header to copy a
 | **Shorten heading and block links** | `Off` | Hides note path and `#`/`#^` markers in unaliased links (e.g. `[[Note#Heading]]` → `"Heading"`), even with cursor on the link. *(Requires Keep links steady).* |
 | **Shorten file links** | `Off` | Hides parent folder path in unaliased file links (e.g. `[[folder/Note]]` → `"Note"`), even with cursor on the link. *(Requires Keep links steady).* |
 | **Allow links to files outside the vault** | `Off` | Allows copy-link commands to create absolute `file://` Markdown links for externally opened files. Disabled attempts show a settings reminder. |
+| **Keyboard preview of links** | `On` | Hold **Mod** (Ctrl/Cmd) with the cursor on an internal Markdown link to peek at the target note; release to close. Hold Mod+Enter pins the preview and lets you scroll it. Works in Source and Live Preview; independent of *Keep links steady*. |
 | **Show Copy link to current note in tab menu** | `Off` | Adds a "Copy link to current note" option to the right-click context menu of editor tab headers. |
 
 ---

@@ -43,6 +43,17 @@ export class SteadyLinksSettingTab extends PluginSettingTab {
 			},
 			{
 				type: "group",
+				heading: "Keyboard preview",
+				items: [
+					{
+						name: "Keyboard preview of links",
+						desc: "Hold Mod (Ctrl/Cmd) with the cursor on an internal Markdown link to peek at the target note. Release to close; Mod+Enter pins the preview and opens it for scrolling. Unaffected by Keep links steady. On by default.",
+						control: { type: "toggle", key: "keyboardPeek" },
+					},
+				],
+			},
+			{
+				type: "group",
 				heading: "External files",
 				items: [
 					{

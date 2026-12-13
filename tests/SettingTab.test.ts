@@ -29,7 +29,7 @@ describe("SteadyLinksSettingTab", () => {
 
 	it("returns declarative setting definitions with expected groups and keys", () => {
 		const defs = tab.getSettingDefinitions();
-		expect(defs).toHaveLength(3);
+		expect(defs).toHaveLength(4);
 
 		const group1 = defs[0] as any;
 		expect(group1.heading).toBe("Keep links steady");
@@ -39,12 +39,16 @@ describe("SteadyLinksSettingTab", () => {
 		expect(group1.items[2].control.key).toBe("shortenFileLinks");
 
 		const group2 = defs[1] as any;
-		expect(group2.heading).toBe("External files");
-		expect(group2.items[0].control.key).toBe("allowExternalFileLinks");
+		expect(group2.heading).toBe("Keyboard preview");
+		expect(group2.items[0].control.key).toBe("keyboardPeek");
 
 		const group3 = defs[2] as any;
-		expect(group3.heading).toBe("Tab menu");
-		expect(group3.items[0].control.key).toBe("copyLinkToCurrentNoteInTabMenu");
+		expect(group3.heading).toBe("External files");
+		expect(group3.items[0].control.key).toBe("allowExternalFileLinks");
+
+		const group4 = defs[3] as any;
+		expect(group4.heading).toBe("Tab menu");
+		expect(group4.items[0].control.key).toBe("copyLinkToCurrentNoteInTabMenu");
 	});
 
 	it("disables shorten toggles when keepLinksSteady is off and enables when on", () => {

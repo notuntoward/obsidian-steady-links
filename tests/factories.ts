@@ -144,6 +144,7 @@ export function createSettings(overrides: Partial<PluginSettings> = {}): PluginS
     allowExternalFileLinks: false,
     shortenHeadingLinks: false,
     shortenFileLinks: false,
+    keyboardPeek: true,
     ...overrides,
   };
 }

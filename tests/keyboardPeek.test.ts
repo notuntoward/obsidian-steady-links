@@ -1,0 +1,303 @@
+// @vitest-environment jsdom
+import { describe, expect, it, vi, afterEach } from "vitest";
+import { App, MarkdownView, TFile } from "./__mocks__/obsidian";
+import type { TFile as ObsidianTFile } from "obsidian";
+import {
+	createMarkdownPeekProvider,
+	createVaultResolver,
+	detectMarkdownLink,
+	isExternalDestination,
+	type MarkdownTargetResolver,
+} from "../src/keyboardPeek";
+import type { KeyboardPeekContext } from "commons/keyboard-peek";
+
+describe("detectMarkdownLink", () => {
+	it("detects a plain wikilink", () => {
+		expect(detectMarkdownLink("see [[Note]] now", 8)).toMatchObject({
+			linktext: "Note",
+			path: "Note",
+			subpath: "",
+			isWiki: true,
+		});
+	});
+
+	it("detects a wikilink with an alias", () => {
+		expect(detectMarkdownLink("see [[Note|Display text]] now", 6)).toMatchObject({
+			linktext: "Note",
+			path: "Note",
+		});
+	});
+
+	it("detects a wikilink with a heading subpath", () => {
+		expect(detectMarkdownLink("see [[Note#Heading]] now", 8)).toMatchObject({
+			path: "Note",
+			subpath: "#Heading",
+		});
+	});
+
+	it("detects a wikilink with a block subpath", () => {
+		expect(detectMarkdownLink("see [[Note#^abc-123]] now", 8)).toMatchObject({
+			path: "Note",
+			subpath: "#^abc-123",
+		});
+	});
+
+	it("detects a same-file subpath wikilink", () => {
+		expect(detectMarkdownLink("jump [[#Heading]] here", 10)).toMatchObject({
+			path: "",
+			subpath: "#Heading",
+		});
+	});
+
+	it("detects a markdown link", () => {
+		expect(detectMarkdownLink("see [label](note.md) now", 8)).toMatchObject({
+			linktext: "note.md",
+			path: "note.md",
+			subpath: "",
+			isWiki: false,
+		});
+	});
+
+	it("detects a markdown link with a heading subpath", () => {
+		expect(detectMarkdownLink("[label](note.md#Section)", 3)).toMatchObject({
+			path: "note.md",
+			subpath: "#Section",
+		});
+	});
+
+	it("decodes percent-escapes in markdown link paths", () => {
+		expect(detectMarkdownLink("[label](my%20note.md)", 3)).toMatchObject({
+			path: "my note.md",
+		});
+	});
+
+	it("splits subpath before decoding for markdown links", () => {
+		expect(detectMarkdownLink("[label](my%20note.md#My%20Heading)", 3)).toMatchObject({
+			path: "my note.md",
+			subpath: "#My%20Heading",
+		});
+	});
+
+	it("unwraps angle-bracketed markdown destinations", () => {
+		expect(detectMarkdownLink("[label](<my note.md>)", 3)).toMatchObject({
+			path: "my note.md",
+		});
+	});
+
+	it("rejects embeds", () => {
+		expect(detectMarkdownLink("![[Note]]", 5)).toBeNull();
+		expect(detectMarkdownLink("![alt](note.md)", 5)).toBeNull();
+	});
+
+	it("rejects external URLs", () => {
+		expect(detectMarkdownLink("[x](https://example.com/a.md)", 3)).toBeNull();
+		expect(detectMarkdownLink("[x](http://example.com)", 3)).toBeNull();
+		expect(detectMarkdownLink("[x](www.example.com)", 3)).toBeNull();
+		expect(detectMarkdownLink("[x](mailto:a@example.com)", 3)).toBeNull();
+		expect(detectMarkdownLink("[[https://example.com/note]]", 5)).toBeNull();
+	});
+
+	it("rejects positions outside any link", () => {
+		expect(detectMarkdownLink("plain text only", 3)).toBeNull();
+		expect(detectMarkdownLink("[[Note]] and text", 15)).toBeNull();
+	});
+});
+
+describe("isExternalDestination", () => {
+	it("treats scheme-prefixed destinations as external", () => {
+		expect(isExternalDestination("https://example.com")).toBe(true);
+		expect(isExternalDestination("obsidian://open?vault=x")).toBe(true);
+		expect(isExternalDestination("ftp://example.com/f")).toBe(true);
+	});
+
+	it("treats bare domains as external", () => {
+		expect(isExternalDestination("www.example.com")).toBe(true);
+		expect(isExternalDestination("example.co.uk")).toBe(true);
+	});
+
+	it("treats vault paths and windows paths as internal", () => {
+		expect(isExternalDestination("folder/note.md")).toBe(false);
+		expect(isExternalDestination("Note")).toBe(false);
+		expect(isExternalDestination("C:\\notes\\note.md")).toBe(false);
+	});
+});
+
+interface Harness {
+	app: App;
+	view: MarkdownView;
+	cleanup: () => void;
+}
+
+function makeView(lines: string[], cursor: { line: number; ch: number }, filePath = "source.md"): Harness {
+	const app = new App();
+	const file = new TFile({ path: filePath });
+	app.vault.addFile(file, lines.join("\n"));
+	const view = new MarkdownView(app, file);
+	view.editor.setLines(lines);
+	view.editor.setCursor(cursor);
+	(app.workspace as unknown as { getActiveViewOfType: () => MarkdownView }).getActiveViewOfType =
+		() => view;
+	const doc = view.containerEl.ownerDocument;
+	const cm = doc.createElement("div");
+	cm.className = "cm-editor";
+	const focusable = doc.createElement("div");
+	focusable.tabIndex = 0;
+	cm.appendChild(focusable);
+	doc.body.appendChild(cm);
+	focusable.focus();
+	return {
+		app,
+		view,
+		cleanup: () => {
+			cm.remove();
+		},
+	};
+}
+
+function makeContext(app: App): KeyboardPeekContext {
+	return { app: app as never, window: document.defaultView as unknown as Window };
+}
+
+const mdResolver: MarkdownTargetResolver = (link) =>
+	link.path === "missing"
+		? null
+		: ({ extension: "md", path: link.path || "source.md" } as unknown as ObsidianTFile);
+
+describe("keyboard peek Markdown provider (findTarget)", () => {
+	let cleanup: (() => void) | null = null;
+	afterEach(() => {
+		cleanup?.();
+		cleanup = null;
+	});
+
+	function setup(lines: string[], cursor: { line: number; ch: number }, resolve = mdResolver) {
+		const h = makeView(lines, cursor);
+		cleanup = h.cleanup;
+		const provider = createMarkdownPeekProvider({ resolve });
+		const context = makeContext(h.app);
+		return { provider, context, app: h.app };
+	}
+
+	it("claims a wikilink at the cursor", () => {
+		const { provider, context } = setup(["see [[Note]] here"], { line: 0, ch: 8 });
+		expect(provider.priority).toBe(0);
+		expect(provider.findTarget(context)?.key).toContain("markdown:source.md:0:8:Note");
+	});
+
+	it("claims a markdown file link with a heading subpath", () => {
+		const { provider, context } = setup(["[label](note.md#Section)"], { line: 0, ch: 3 });
+		expect(provider.findTarget(context)).not.toBeNull();
+	});
+
+	it("resolves the target through the resolver, not the source file", () => {
+		const resolver: MarkdownTargetResolver = () =>
+			({ extension: "md", path: "folder/target.md" } as unknown as import("obsidian").TFile);
+		const { provider, context } = setup(["see [[elsewhere]] here"], { line: 0, ch: 8 }, resolver);
+		const target = provider.findTarget(context);
+		expect(target?.data).toMatchObject({ linktext: "elsewhere", path: "folder/target.md" });
+	});
+
+	it("returns a stable key across calls", () => {
+		const { provider, context } = setup(["[[Note]]"], { line: 0, ch: 2 });
+		expect(provider.findTarget(context)?.key).toBe(provider.findTarget(context)?.key);
+	});
+
+	it("does not claim embeds", () => {
+		const { provider, context } = setup(["![[Note]]"], { line: 0, ch: 5 });
+		expect(provider.findTarget(context)).toBeNull();
+	});
+
+	it("does not claim external URLs", () => {
+		const { provider, context } = setup(["[x](https://example.com/a)"], { line: 0, ch: 3 });
+		expect(provider.findTarget(context)).toBeNull();
+	});
+
+	it("does not claim links that do not resolve to a vault file", () => {
+		const { provider, context } = setup(["[[missing]]"], { line: 0, ch: 3 });
+		expect(provider.findTarget(context)).toBeNull();
+	});
+
+	it("does not claim links resolving to non-Markdown files", () => {
+		const pdfResolver: MarkdownTargetResolver = () => ({ extension: "pdf" } as unknown as ObsidianTFile);
+		const { provider, context } = setup(["[[paper]]"], { line: 0, ch: 3 }, pdfResolver);
+		expect(provider.findTarget(context)).toBeNull();
+	});
+
+	it("claims same-file subpath links resolved to the source file", () => {
+		const { provider, context } = setup(["[[#Heading]]"], { line: 0, ch: 3 });
+		expect(provider.findTarget(context)).not.toBeNull();
+	});
+
+	it("does not claim when the caret is on plain text", () => {
+		const { provider, context } = setup(["plain text"], { line: 0, ch: 2 });
+		expect(provider.findTarget(context)).toBeNull();
+	});
+
+	it("does not claim anything when the setting is disabled", () => {
+		const h = makeView(["[[Note]]"], { line: 0, ch: 3 });
+		cleanup = h.cleanup;
+		let enabled = true;
+		const provider = createMarkdownPeekProvider({ resolve: mdResolver, isEnabled: () => enabled });
+		const context = makeContext(h.app);
+		expect(provider.findTarget(context)).not.toBeNull();
+		enabled = false;
+		expect(provider.findTarget(context)).toBeNull();
+		expect(provider.open({ key: "markdown:x", data: { linktext: "Note", path: "Note" } }, context)).toBeNull();
+		enabled = true;
+		expect(provider.findTarget(context)).not.toBeNull();
+	});
+
+	it("does not claim in reading mode", () => {
+		const h = makeView(["[[Note]]"], { line: 0, ch: 3 });
+		cleanup = h.cleanup;
+		(h.view as unknown as { getMode: () => string }).getMode = () => "preview";
+		const provider = createMarkdownPeekProvider({ resolve: mdResolver });
+		expect(provider.findTarget(makeContext(h.app))).toBeNull();
+	});
+
+	it("passes the decoded markdown path to the resolver", () => {
+		const seen: string[] = [];
+		const spyResolver: MarkdownTargetResolver = (link) => {
+			seen.push(link.path);
+			return { extension: "md" } as unknown as ObsidianTFile;
+		};
+		const { provider, context } = setup(["[label](my%20note.md)"], { line: 0, ch: 3 }, spyResolver);
+		provider.findTarget(context);
+		expect(seen).toEqual(["my note.md"]);
+	});
+});
+
+describe("createVaultResolver", () => {
+	it("resolves a same-file subpath link to the source file", () => {
+		const app = new App();
+		const source = new TFile({ path: "source.md" });
+		app.vault.addFile(source, "# Heading");
+		const resolver = createVaultResolver(app as never);
+		expect(
+			resolver({ linktext: "#Heading", path: "", subpath: "#Heading", isWiki: true, start: 0, end: 10 }, "source.md"),
+		).toBe(source as unknown as ObsidianTFile);
+	});
+
+	it("resolves through metadataCache.getFirstLinkpathDest", () => {
+		const app = new App();
+		const target = new TFile({ path: "folder/note.md" });
+		(app.metadataCache as unknown as { getFirstLinkpathDest: unknown }).getFirstLinkpathDest =
+			vi.fn(() => target);
+		const resolver = createVaultResolver(app as never);
+		expect(
+			resolver({ linktext: "note", path: "note", subpath: "", isWiki: true, start: 0, end: 6 }, "source.md"),
+		).toBe(target);
+	});
+
+	it("returns null when the metadata cache throws", () => {
+		const app = new App();
+		(app.metadataCache as unknown as { getFirstLinkpathDest: unknown }).getFirstLinkpathDest =
+			vi.fn(() => {
+				throw new Error("boom");
+			});
+		const resolver = createVaultResolver(app as never);
+		expect(
+			resolver({ linktext: "note", path: "note", subpath: "", isWiki: true, start: 0, end: 6 }, "source.md"),
+		).toBeNull();
+	});
+});

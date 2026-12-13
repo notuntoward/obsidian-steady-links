@@ -53,6 +53,7 @@ import {
 	setWikiLinkHidingOptions,
 } from "./linkSyntaxHider";
 import { EditorView } from "@codemirror/view";
+import { registerKeyboardPreview } from "./keyboardPeek";
 
 interface EditorInternals {
 	cm?: EditorView;
@@ -88,6 +89,7 @@ const DEFAULT_SETTINGS: PluginSettings = {
 	allowExternalFileLinks: false,
 	shortenHeadingLinks: false,
 	shortenFileLinks: false,
+	keyboardPeek: true,
 };
 
 export default class SteadyLinksPlugin extends Plugin {
@@ -452,6 +454,11 @@ export default class SteadyLinksPlugin extends Plugin {
 		);
 
 		this.addSettingTab(new SteadyLinksSettingTab(this.app, this));
+
+		// Keyboard peek for Markdown links (hold Mod over a link). Independent of
+		// keepLinksSteady; priority 0 so HTML++'s HTML provider (-10) wins for
+		// HTML files and HTML++'s Markdown fallback (10) yields to us.
+		registerKeyboardPreview(this);
 	}
 
 	private handleOpenLinkInDefaultApp(editor: Editor): void {
