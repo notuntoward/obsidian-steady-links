@@ -7,7 +7,7 @@ import {
 	type Plugin,
 } from "obsidian";
 import { EditorView } from "@codemirror/view";
-import { openFileInLeaf } from "commons/workspace";
+import { getMainWindow, openFileInLeaf } from "commons/workspace";
 import { setTimeoutIn, type CancelTimer } from "commons/windows";
 import {
 	createHoverPopoverSession,
@@ -112,14 +112,30 @@ export function createVaultResolver(app: App): MarkdownTargetResolver {
 	};
 }
 
-function isMarkdownFile(file: TFile | null): file is TFile {
-	return !!file && typeof file.extension === "string" && file.extension.toLowerCase() === "md";
+function isPreviewableFile(file: TFile | null): file is TFile {
+	return !!file && typeof file.extension === "string" && ["md", "pdf"].includes(file.extension.toLowerCase());
+}
+
+function canPreviewPdf(app: App, file: TFile): boolean {
+	try {
+		const main = getMainWindow(app);
+		if (!main) return false;
+		if (typeof file.stat?.size !== "number" || file.stat.size <= 300) return false;
+		if (!("pdfPlus" in main)) return !app.workspace.getLeavesOfType("pdf").some((leaf) => leaf.view.getState().file === file.path);
+		const plugin = Reflect.get(main, "pdfPlus") as { app?: App; settings?: { hoverPDFLinkToOpen?: boolean } } | undefined;
+		if (plugin?.app !== app || typeof plugin.settings?.hoverPDFLinkToOpen !== "boolean") return false;
+		if (!plugin.settings.hoverPDFLinkToOpen) return true;
+		return !app.workspace.getLeavesOfType("pdf").some((leaf) => leaf.view.getState().file === file.path);
+	} catch {
+		return false;
+	}
 }
 
 interface PeekCandidate {
 	/** The file the link inside the editor points at (already resolved). */
 	target: TFile;
 	linktext: string;
+	hoverLinktext: string;
 	subpath: string;
 	key: string;
 }
@@ -136,10 +152,12 @@ function candidateInView(
 	const detected = detectMarkdownLink(line, cursor.ch);
 	if (!detected) return null;
 	const target = resolve(detected, file.path);
-	if (!isMarkdownFile(target)) return null;
+	if (!isPreviewableFile(target)) return null;
+	if (target.extension.toLowerCase() === "pdf" && !detected.isWiki && detected.linktext.includes("(")) return null;
 	return {
 		target,
 		linktext: detected.linktext,
+		hoverLinktext: detected.path + detected.subpath,
 		subpath: detected.subpath,
 		key: `markdown:${file.path}:${cursor.line}:${cursor.ch}:${detected.linktext}`,
 	};
@@ -198,6 +216,8 @@ export function createMarkdownPeekProvider(
 		const view = activeMarkdownView(context);
 		if (!view) return null;
 		const candidate = candidateInView(view, resolverFor(context));
+		if (candidate?.target.extension.toLowerCase() === "pdf" &&
+			(!candidate.target.path || candidate.target.path.includes("#") || !canPreviewPdf(context.app, candidate.target))) return null;
 		return candidate ? { view, candidate } : null;
 	};
 
@@ -231,7 +251,7 @@ export function createMarkdownPeekProvider(
 				await openFileInLeaf(app, dest, {
 					preferredWindow: win,
 					...(newLeaf
-						? {}
+						? (dest.extension.toLowerCase() === "pdf" ? { reuseExisting: false } : {})
 						: { reuseExisting: false, ...(sourceLeaf ? { preferredLeaf: sourceLeaf } : {}) }),
 					...(candidate.subpath ? { eState: { subpath: candidate.subpath } } : {}),
 				});
@@ -259,13 +279,13 @@ export function createMarkdownPeekProvider(
 					cancelPoll = setTimeoutIn(win, () => pollForPopover(attempt + 1), POLL_MS);
 				}
 			};
-			setTimeoutIn(win, () => pollForPopover(0), 0);
+			cancelPoll = setTimeoutIn(win, () => pollForPopover(0), 0);
 			app.workspace.trigger("hover-link", {
 				event,
 				source: "preview",
 				hoverParent: view,
 				targetEl,
-				linktext: candidate.linktext,
+				linktext: dest.extension.toLowerCase() === "pdf" ? candidate.hoverLinktext : candidate.linktext,
 				sourcePath: view.file?.path ?? "",
 			});
 			const handle: HoverPopoverHandle = {
@@ -291,6 +311,7 @@ export function createMarkdownPeekProvider(
 				app,
 				owner: win,
 				popover: handle,
+				...(dest.extension.toLowerCase() === "pdf" ? { surface: (root: HTMLElement) => root.querySelector<HTMLElement>(".pdf-viewer-container") } : {}),
 				openTarget,
 			});
 		},

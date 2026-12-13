@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi, afterEach } from "vitest";
 import { App, MarkdownView, TFile } from "./__mocks__/obsidian";
+import { EditorView } from "@codemirror/view";
+import * as workspaceLib from "commons/workspace";
 import type { TFile as ObsidianTFile } from "obsidian";
 import {
 	createMarkdownPeekProvider,
@@ -154,6 +156,10 @@ function makeView(lines: string[], cursor: { line: number; ch: number }, filePat
 	};
 }
 
+function applyNoopOffref(app: KeyboardPeekContext["app"]): void {
+	(app.workspace as unknown as { offref: () => void }).offref = () => {};
+}
+
 function makeContext(app: App): KeyboardPeekContext {
 	return { app: app as never, window: document.defaultView as unknown as Window };
 }
@@ -172,10 +178,11 @@ describe("keyboard peek Markdown provider (findTarget)", () => {
 
 	function setup(lines: string[], cursor: { line: number; ch: number }, resolve = mdResolver) {
 		const h = makeView(lines, cursor);
+		(h.app.workspace as unknown as { getLeavesOfType: unknown }).getLeavesOfType = () => [];
 		cleanup = h.cleanup;
 		const provider = createMarkdownPeekProvider({ resolve });
 		const context = makeContext(h.app);
-		return { provider, context, app: h.app };
+		return { provider, context, app: h.app, view: h.view };
 	}
 
 	it("claims a wikilink at the cursor", () => {
@@ -217,9 +224,157 @@ describe("keyboard peek Markdown provider (findTarget)", () => {
 		expect(provider.findTarget(context)).toBeNull();
 	});
 
-	it("does not claim links resolving to non-Markdown files", () => {
-		const pdfResolver: MarkdownTargetResolver = () => ({ extension: "pdf" } as unknown as ObsidianTFile);
+	it("does not claim links resolving to unsupported files", () => {
+		const pdfResolver: MarkdownTargetResolver = () => ({ extension: "png" } as unknown as ObsidianTFile);
 		const { provider, context } = setup(["[[paper]]"], { line: 0, ch: 3 }, pdfResolver);
+		expect(provider.findTarget(context)).toBeNull();
+	});
+
+	it("claims a PDF selection link and preserves the complete subpath", () => {
+		const resolve: MarkdownTargetResolver = () => ({ extension: "pdf", path: "folder/paper.pdf", stat: { size: 1000 } } as ObsidianTFile);
+		const { provider, context } = setup(["[[paper.pdf#page=2&selection=0,0,0,9|text]]"], { line: 0, ch: 4 }, resolve);
+		expect(provider.findTarget(context)?.data).toMatchObject({ path: "folder/paper.pdf", linktext: "paper.pdf#page=2&selection=0,0,0,9" });
+	});
+
+	it("does not claim an existing PDF when PDF++ redirects hover", () => {
+		const resolve: MarkdownTargetResolver = () => ({ extension: "pdf", path: "paper.pdf", stat: { size: 1000 } } as ObsidianTFile);
+		const { provider, context, app } = setup(["[[paper.pdf]]"], { line: 0, ch: 4 }, resolve);
+		Reflect.set(context.window, "pdfPlus", { app, settings: { hoverPDFLinkToOpen: false } });
+		(app.workspace as unknown as { getLeavesOfType: unknown }).getLeavesOfType = () => [{ view: { getState: () => ({ file: "paper.pdf" }) } }];
+		try {
+			expect(provider.findTarget(context)).not.toBeNull();
+			Reflect.set(context.window, "pdfPlus", { app, settings: { hoverPDFLinkToOpen: true } });
+			expect(provider.findTarget(context)).toBeNull();
+		} finally { Reflect.deleteProperty(context.window, "pdfPlus"); }
+	});
+
+	it("rechecks PDF++ redirect before opening", () => {
+		const resolve: MarkdownTargetResolver = () => ({ extension: "pdf", path: "paper.pdf", stat: { size: 1000 } } as ObsidianTFile);
+		const { provider, context, app } = setup(["[[paper.pdf]]"], { line: 0, ch: 4 }, resolve);
+		const plugin = { app, settings: { hoverPDFLinkToOpen: false } };
+		Reflect.set(context.window, "pdfPlus", plugin);
+		(app.workspace as unknown as { getLeavesOfType: unknown }).getLeavesOfType = () => [{ view: { getState: () => ({ file: "paper.pdf" }) } }];
+		try {
+			const target = provider.findTarget(context);
+			expect(target).not.toBeNull();
+			plugin.settings.hoverPDFLinkToOpen = true;
+			const trigger = vi.spyOn(app.workspace, "trigger");
+			provider.open(target!, context);
+			expect(trigger).not.toHaveBeenCalled();
+		} finally { Reflect.deleteProperty(context.window, "pdfPlus"); }
+	});
+
+	it("allows PDF++ popovers when no matching PDF tab exists", () => {
+		const resolve: MarkdownTargetResolver = () => ({ extension: "pdf", path: "paper.pdf", stat: { size: 1000 } } as ObsidianTFile);
+		const { provider, context, app } = setup(["[[paper.pdf#page=2&rect=1,2,3,4]]"], { line: 0, ch: 4 }, resolve);
+		Reflect.set(context.window, "pdfPlus", { app, settings: { hoverPDFLinkToOpen: true } });
+		(app.workspace as unknown as { getLeavesOfType: unknown }).getLeavesOfType = () => [{ view: { getState: () => ({ file: "other.pdf" }) } }];
+		try { expect(provider.findTarget(context)?.data).toMatchObject({ linktext: "paper.pdf#page=2&rect=1,2,3,4" }); }
+		finally { Reflect.deleteProperty(context.window, "pdfPlus"); }
+	});
+
+	it("declines when PDF++ state cannot be determined", () => {
+		const resolve: MarkdownTargetResolver = () => ({ extension: "pdf", path: "paper.pdf", stat: { size: 1000 } } as ObsidianTFile);
+		const { provider, context } = setup(["[[paper.pdf]]"], { line: 0, ch: 4 }, resolve);
+		Reflect.set(context.window, "pdfPlus", {});
+		try { expect(provider.findTarget(context)).toBeNull(); }
+		finally { Reflect.deleteProperty(context.window, "pdfPlus"); }
+	});
+
+	it("does not preview a possible PDF++ dummy file", () => {
+		const resolve: MarkdownTargetResolver = () => ({ extension: "pdf", path: "remote.pdf", stat: { size: 100 } } as ObsidianTFile);
+		const { provider, context, app } = setup(["[[remote.pdf]]"], { line: 0, ch: 4 }, resolve);
+		Reflect.set(context.window, "pdfPlus", { app, settings: { hoverPDFLinkToOpen: false } });
+		try { expect(provider.findTarget(context)).toBeNull(); }
+		finally { Reflect.deleteProperty(context.window, "pdfPlus"); }
+	});
+
+	it("uses main-window PDF++ state for a pop-out editor", () => {
+		const resolve: MarkdownTargetResolver = () => ({ extension: "pdf", path: "paper.pdf", stat: { size: 1000 } } as ObsidianTFile);
+		const { provider, app, view } = setup(["[[paper.pdf]]"], { line: 0, ch: 4 }, resolve);
+		const doc = document.implementation.createHTMLDocument();
+		const popout = Object.create(document.defaultView!) as Window;
+		Object.defineProperty(doc, "defaultView", { value: popout });
+		doc.body.appendChild(doc.adoptNode(view.containerEl));
+		const editor = doc.createElement("div"); editor.className = "cm-editor"; doc.body.appendChild(editor);
+		Object.defineProperty(doc, "activeElement", { value: editor });
+		const main = document.defaultView!;
+		expect(provider.findTarget({ app: app as never, window: popout })).not.toBeNull();
+		Reflect.set(main, "pdfPlus", { app, settings: { hoverPDFLinkToOpen: true } });
+		(app.workspace as unknown as { getLeavesOfType: unknown }).getLeavesOfType = () => [{ view: { getState: () => ({ file: "paper.pdf" }) } }];
+		try { expect(provider.findTarget({ app: app as never, window: popout })).toBeNull(); }
+		finally { Reflect.deleteProperty(main, "pdfPlus"); }
+	});
+
+	it("does not focus a later popover after the PDF session closes", () => {
+		vi.useFakeTimers();
+		const resolve: MarkdownTargetResolver = () => ({ extension: "pdf", path: "paper.pdf", stat: { size: 1000 } } as ObsidianTFile);
+		const { provider, context, view } = setup(["[[paper.pdf]]"], { line: 0, ch: 4 }, resolve);
+		const focused = vi.fn();
+		(applyNoopOffref(context.app));
+		(view.editor as unknown as { posToOffset: unknown }).posToOffset = () => 0;
+		const content = document.createElement("div"); content.className = "cm-content"; view.contentEl.appendChild(content);
+		const cm = vi.spyOn(EditorView, "findFromDOM").mockReturnValue({ domAtPos: () => ({ node: content }) } as never);
+		try {
+			const target = provider.findTarget(context)!;
+			const session = provider.open(target, context)!;
+			session.close();
+			(view as unknown as { hoverPopover: unknown }).hoverPopover = { setIsFocused: focused };
+			vi.runAllTimers();
+			expect(focused).not.toHaveBeenCalled();
+		} finally { cm.mockRestore(); vi.useRealTimers(); }
+	});
+
+	it("opens a pinned PDF in a new tab without reusing existing leaves", () => {
+		vi.useFakeTimers();
+		const resolve: MarkdownTargetResolver = () => ({ extension: "pdf", path: "paper.pdf", stat: { size: 1000 } } as ObsidianTFile);
+		const { provider, context, view } = setup(["[[paper.pdf#page=2]]"], { line: 0, ch: 4 }, resolve);
+		applyNoopOffref(context.app);
+		(view.editor as unknown as { posToOffset: unknown }).posToOffset = () => 0;
+		const content = document.createElement("div"); content.className = "cm-content"; view.contentEl.appendChild(content);
+		const cm = vi.spyOn(EditorView, "findFromDOM").mockReturnValue({ domAtPos: () => ({ node: content }) } as never);
+		const open = vi.spyOn(workspaceLib, "openFileInLeaf").mockResolvedValue(null as never);
+		try {
+			const target = provider.findTarget(context)!;
+			const session = provider.open(target, context) as unknown as { open: (newLeaf: boolean) => void };
+			session.open(true);
+			expect(open).toHaveBeenCalledWith(context.app, expect.anything(), expect.objectContaining({ reuseExisting: false, eState: { subpath: "#page=2" } }));
+		} finally { cm.mockRestore(); open.mockRestore(); vi.useRealTimers(); }
+	});
+
+	it("emits the resolved PDF path with the entire original fragment", () => {
+		vi.useFakeTimers();
+		const resolve: MarkdownTargetResolver = () => ({ extension: "pdf", path: "folder/paper one.pdf", stat: { size: 1000 } } as ObsidianTFile);
+		const { provider, context, view } = setup(["[x](paper%20one.pdf#page=2&selection=0,0,0,9)"], { line: 0, ch: 1 }, resolve);
+		applyNoopOffref(context.app);
+		(view.editor as unknown as { posToOffset: unknown }).posToOffset = () => 0;
+		const content = document.createElement("div"); content.className = "cm-content"; view.contentEl.appendChild(content);
+		const cm = vi.spyOn(EditorView, "findFromDOM").mockReturnValue({ domAtPos: () => ({ node: content }) } as never);
+		const trigger = vi.spyOn(context.app.workspace, "trigger");
+		try {
+			const target = provider.findTarget(context)!;
+			const session = provider.open(target, context)!;
+			expect(trigger).toHaveBeenCalledWith("hover-link", expect.objectContaining({ linktext: "paper one.pdf#page=2&selection=0,0,0,9" }));
+			session.close();
+		} finally { cm.mockRestore(); trigger.mockRestore(); vi.useRealTimers(); }
+	});
+
+	it("fails closed without the PDF++ global for an existing target tab", () => {
+		const resolve: MarkdownTargetResolver = () => ({ extension: "pdf", path: "paper.pdf", stat: { size: 1000 } } as ObsidianTFile);
+		const { provider, context, app } = setup(["[[paper.pdf]]"], { line: 0, ch: 4 }, resolve);
+		(app.workspace as unknown as { getLeavesOfType: unknown }).getLeavesOfType = () => [{ view: { getState: () => ({ file: "paper.pdf" }) } }];
+		expect(provider.findTarget(context)).toBeNull();
+	});
+
+	it("fails closed without the PDF++ global for a small PDF", () => {
+		const resolve: MarkdownTargetResolver = () => ({ extension: "pdf", path: "paper.pdf", stat: { size: 100 } } as ObsidianTFile);
+		const { provider, context } = setup(["[[paper.pdf]]"], { line: 0, ch: 4 }, resolve);
+		expect(provider.findTarget(context)).toBeNull();
+	});
+
+	it("does not claim a PDF Markdown link with a truncated parenthesized fragment", () => {
+		const resolve: MarkdownTargetResolver = () => ({ extension: "pdf", path: "paper.pdf", stat: { size: 1000 } } as ObsidianTFile);
+		const { provider, context } = setup(["[x](paper.pdf#page=2&search=(term))"], { line: 0, ch: 1 }, resolve);
 		expect(provider.findTarget(context)).toBeNull();
 	});
 
