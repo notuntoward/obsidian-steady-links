@@ -16,14 +16,16 @@ import {
 	fileExtTokenAtCursor,
 	isAlmostUrl,
 	urlAtCursor,
-	detectMarkdownLinkAtCursor,
-	detectWikiLinkAtCursor,
-	detectLinkAtCursor,
 	determineLinkFromContext,
 	validateLinkDestination,
 	computeDisplayedTextRange,
-	moveToFront,
+	moveToFront
 } from '../src/utils';
+import {
+	detectLinkAtCursor,
+	detectMarkdownLinkAtCursor,
+	detectWikiLinkAtCursor,
+} from 'commons/links';
 
 // ============================================================================
 // isValidWikiLink Tests

@@ -3,7 +3,7 @@ import {
 	resolveLocalFileTargetPath,
 	resolveVaultFileFromLink,
 } from "../src/linkTargetResolution";
-import { detectLinkAtCursor } from "../src/utils";
+import { detectLinkAtCursor } from "commons/links";
 
 describe("resolveLocalFileTargetPath", () => {
 	it("decodes Markdown paths before resolving and converts vault paths to OS paths", () => {

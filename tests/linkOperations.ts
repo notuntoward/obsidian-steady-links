@@ -11,11 +11,10 @@
 
 import { LinkInfo } from "../src/types";
 import {
-	detectLinkAtCursor,
 	determineLinkFromContext,
 	urlAtCursor,
-	LinkAtCursor,
 } from "../src/utils";
+import { detectLinkAtCursor, type LinkAtCursor } from "commons/links";
 
 // ============================================================================
 // Types

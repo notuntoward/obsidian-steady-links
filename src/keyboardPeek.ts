@@ -1,27 +1,23 @@
 import {
 	MarkdownView,
-	Platform,
 	TFile,
 	type App,
-	type HoverPopover,
 	type Plugin,
 } from "obsidian";
-import { EditorView } from "@codemirror/view";
 import { getMainWindow, openFileInLeaf } from "commons/workspace";
-import { setTimeoutIn, type CancelTimer } from "commons/windows";
+import { detectLinkAtCursor, parseLinkDestination } from "commons/links";
 import {
-	createHoverPopoverSession,
+	activeSourceView,
+	cursorAnchorElement,
+	openNativeHoverPreview,
 	registerKeyboardPeekProvider,
-	type HoverPopoverHandle,
 	type KeyboardPeekContext,
 	type KeyboardPeekSession,
 	type KeyboardPeekTarget,
 } from "commons/keyboard-peek";
-import { detectLinkAtCursor, isUrl } from "./utils";
+import { isUrl } from "./utils";
 
 const PROVIDER_PRIORITY = 0;
-const POLL_MS = 100;
-const KEEP_OPEN_ATTEMPTS = 20;
 
 const SCHEME_RE = /^[a-z][a-z0-9+.-]*:/i;
 const WINDOWS_DRIVE_RE = /^[a-zA-Z]:[\\/]/;
@@ -45,28 +41,6 @@ export function isExternalDestination(destination: string): boolean {
 	return isUrl(trimmed) || SCHEME_RE.test(trimmed);
 }
 
-function unwrapAngleBrackets(destination: string): string {
-	const trimmed = destination.trim();
-	if (trimmed.length >= 2 && trimmed.startsWith("<") && trimmed.endsWith(">")) {
-		return trimmed.slice(1, -1).trim();
-	}
-	return trimmed;
-}
-
-function splitSubpath(linktext: string): { path: string; subpath: string } {
-	const hash = linktext.indexOf("#");
-	if (hash === -1) return { path: linktext, subpath: "" };
-	return { path: linktext.slice(0, hash), subpath: linktext.slice(hash) };
-}
-
-function safeDecode(value: string): string {
-	try {
-		return decodeURIComponent(value);
-	} catch {
-		return value;
-	}
-}
-
 /**
  * Detect a non-embed, non-external link at `ch` in `line` and return its parts.
  * Detection is syntax-only; resolution of the destination to a vault file is
@@ -77,14 +51,13 @@ export function detectMarkdownLink(line: string, ch: number): DetectedMarkdownLi
 	if (!found) return null;
 	const raw = found.link;
 	if (raw.isEmbed) return null;
-	const linktext = unwrapAngleBrackets(raw.destination);
-	if (!linktext) return null;
-	if (isExternalDestination(linktext)) return null;
-	const { path, subpath } = splitSubpath(linktext);
+	const parts = parseLinkDestination(raw);
+	if (!parts.linktext) return null;
+	if (isExternalDestination(parts.linktext)) return null;
 	return {
-		linktext,
-		path: raw.isWiki ? path : safeDecode(path),
-		subpath,
+		linktext: parts.linktext,
+		path: parts.path,
+		subpath: parts.subpath,
 		isWiki: raw.isWiki,
 		start: found.start,
 		end: found.end,
@@ -163,42 +136,11 @@ function candidateInView(
 	};
 }
 
-function activeMarkdownView(context: KeyboardPeekContext): MarkdownView | null {
-	const view = context.app.workspace.getActiveViewOfType(MarkdownView);
-	if (!view || view.getMode() !== "source") return null;
-	const doc = view.containerEl.ownerDocument;
-	if (doc.defaultView !== context.window) return null;
-	const active = doc.activeElement;
-	if (!active || typeof active.closest !== "function" || !active.closest(".cm-editor")) return null;
-	return view;
-}
-
 export interface MarkdownPeekProviderOptions {
 	/** Injectable for tests; defaults to the vault-backed resolver. */
 	resolve?: MarkdownTargetResolver;
 	/** Checked on every lookup; return false to suppress the provider (e.g. setting disabled). Defaults to always-on. */
 	isEnabled?: () => boolean;
-}
-
-interface KeepAlivePopover extends HoverPopover {
-	setIsFocused?: (focused: boolean) => void;
-}
-
-function resolveAnchorElement(view: MarkdownView): HTMLElement | null {
-	const content = view.contentEl.querySelector(".cm-content");
-	const cm = content ? EditorView.findFromDOM(content as HTMLElement) : null;
-	if (!cm) return null;
-	const offset = view.editor.posToOffset(view.editor.getCursor());
-	try {
-		const { node } = cm.domAtPos(offset);
-		const el: HTMLElement | null =
-			node.nodeType === 1 ? (node as Element) as HTMLElement : node.parentElement;
-		if (!el) return null;
-		const anchor = el.closest("a, [data-href], .cm-link, .cm-hmd-internal-link");
-		return (anchor as HTMLElement | null) ?? el;
-	} catch {
-		return null;
-	}
 }
 
 export function createMarkdownPeekProvider(
@@ -213,7 +155,7 @@ export function createMarkdownPeekProvider(
 	const isEnabled = options.isEnabled ?? (() => true);
 
 	const findCandidate = (context: KeyboardPeekContext): { view: MarkdownView; candidate: PeekCandidate } | null => {
-		const view = activeMarkdownView(context);
+		const view = activeSourceView(context, MarkdownView);
 		if (!view) return null;
 		const candidate = candidateInView(view, resolverFor(context));
 		if (candidate?.target.extension.toLowerCase() === "pdf" &&
@@ -245,74 +187,26 @@ export function createMarkdownPeekProvider(
 			if (doc.hasFocus() === false) return null;
 			const dest = candidate.target;
 			const sourceLeaf = view.leaf;
-			const targetEl = resolveAnchorElement(view);
+			const targetEl = cursorAnchorElement(view);
 			if (!targetEl) return null;
+			const isPdf = dest.extension.toLowerCase() === "pdf";
 			const openTarget = async (newLeaf: boolean): Promise<void> => {
 				await openFileInLeaf(app, dest, {
 					preferredWindow: win,
 					...(newLeaf
-						? (dest.extension.toLowerCase() === "pdf" ? { reuseExisting: false } : {})
+						? (isPdf ? { reuseExisting: false } : {})
 						: { reuseExisting: false, ...(sourceLeaf ? { preferredLeaf: sourceLeaf } : {}) }),
 					...(candidate.subpath ? { eState: { subpath: candidate.subpath } } : {}),
 				});
 			};
-			const mac = Platform.isMacOS;
-			const event = new win.MouseEvent("mouseover", {
-				bubbles: true,
-				ctrlKey: !mac,
-				metaKey: mac,
-			});
-			let popover: KeepAlivePopover | null = null;
-			let cancelPoll: CancelTimer = () => {};
-			const pollForPopover = (attempt: number): void => {
-				const currentPopover: KeepAlivePopover | null = view.hoverPopover ?? null;
-				if (currentPopover) {
-					popover = currentPopover;
-					try {
-						currentPopover.setIsFocused?.(true);
-					} catch {
-						// The popover may vanish on its own; the session hides it defensively.
-					}
-					return;
-				}
-				if (attempt < KEEP_OPEN_ATTEMPTS) {
-					cancelPoll = setTimeoutIn(win, () => pollForPopover(attempt + 1), POLL_MS);
-				}
-			};
-			cancelPoll = setTimeoutIn(win, () => pollForPopover(0), 0);
-			app.workspace.trigger("hover-link", {
-				event,
-				source: "preview",
-				hoverParent: view,
-				targetEl,
-				linktext: dest.extension.toLowerCase() === "pdf" ? candidate.hoverLinktext : candidate.linktext,
-				sourcePath: view.file?.path ?? "",
-			});
-			const handle: HoverPopoverHandle = {
-				getElement: () => (popover && popover.hoverEl.isConnected ? popover.hoverEl : null),
-				hide: () => {
-					cancelPoll();
-					const currentPopover: KeepAlivePopover | null = popover ?? view.hoverPopover ?? null;
-					popover = null;
-					if (!currentPopover) return;
-					try {
-						currentPopover.setIsFocused?.(false);
-					} catch {
-						// The popover may already be gone.
-					}
-					try {
-						(currentPopover as unknown as { hide?: () => void }).hide?.();
-					} catch {
-						// The popover may already be gone.
-					}
-				},
-			};
-			return createHoverPopoverSession({
+			return openNativeHoverPreview({
 				app,
-				owner: win,
-				popover: handle,
-				...(dest.extension.toLowerCase() === "pdf" ? { surface: (root: HTMLElement) => root.querySelector<HTMLElement>(".pdf-viewer-container") } : {}),
+				view,
+				win,
+				linktext: isPdf ? candidate.hoverLinktext : candidate.linktext,
+				targetEl,
 				openTarget,
+				...(isPdf ? { surface: (root: HTMLElement) => root.querySelector<HTMLElement>(".pdf-viewer-container") ?? undefined } : {}),
 			});
 		},
 	};

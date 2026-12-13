@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi, afterEach } from "vitest";
 import { App, MarkdownView, TFile } from "./__mocks__/obsidian";
-import { EditorView } from "@codemirror/view";
 import * as workspaceLib from "commons/workspace";
 import type { TFile as ObsidianTFile } from "obsidian";
 import {
@@ -12,6 +11,14 @@ import {
 	type MarkdownTargetResolver,
 } from "../src/keyboardPeek";
 import type { KeyboardPeekContext } from "commons/keyboard-peek";
+const anchor = vi.hoisted(() => ({ el: null as HTMLElement | null }));
+vi.mock("commons/keyboard-peek", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("commons/keyboard-peek")>();
+	return {
+		...actual,
+		cursorAnchorElement: (view: unknown) => anchor.el ?? actual.cursorAnchorElement(view as never),
+	};
+});
 
 describe("detectMarkdownLink", () => {
 	it("detects a plain wikilink", () => {
@@ -314,7 +321,7 @@ describe("keyboard peek Markdown provider (findTarget)", () => {
 		(applyNoopOffref(context.app));
 		(view.editor as unknown as { posToOffset: unknown }).posToOffset = () => 0;
 		const content = document.createElement("div"); content.className = "cm-content"; view.contentEl.appendChild(content);
-		const cm = vi.spyOn(EditorView, "findFromDOM").mockReturnValue({ domAtPos: () => ({ node: content }) } as never);
+		anchor.el = content;
 		try {
 			const target = provider.findTarget(context)!;
 			const session = provider.open(target, context)!;
@@ -322,7 +329,7 @@ describe("keyboard peek Markdown provider (findTarget)", () => {
 			(view as unknown as { hoverPopover: unknown }).hoverPopover = { setIsFocused: focused };
 			vi.runAllTimers();
 			expect(focused).not.toHaveBeenCalled();
-		} finally { cm.mockRestore(); vi.useRealTimers(); }
+		} finally { anchor.el = null; vi.useRealTimers(); }
 	});
 
 	it("opens a pinned PDF in a new tab without reusing existing leaves", () => {
@@ -332,14 +339,14 @@ describe("keyboard peek Markdown provider (findTarget)", () => {
 		applyNoopOffref(context.app);
 		(view.editor as unknown as { posToOffset: unknown }).posToOffset = () => 0;
 		const content = document.createElement("div"); content.className = "cm-content"; view.contentEl.appendChild(content);
-		const cm = vi.spyOn(EditorView, "findFromDOM").mockReturnValue({ domAtPos: () => ({ node: content }) } as never);
+		anchor.el = content;
 		const open = vi.spyOn(workspaceLib, "openFileInLeaf").mockResolvedValue(null as never);
 		try {
 			const target = provider.findTarget(context)!;
 			const session = provider.open(target, context) as unknown as { open: (newLeaf: boolean) => void };
 			session.open(true);
 			expect(open).toHaveBeenCalledWith(context.app, expect.anything(), expect.objectContaining({ reuseExisting: false, eState: { subpath: "#page=2" } }));
-		} finally { cm.mockRestore(); open.mockRestore(); vi.useRealTimers(); }
+		} finally { anchor.el = null; open.mockRestore(); vi.useRealTimers(); }
 	});
 
 	it("emits the resolved PDF path with the entire original fragment", () => {
@@ -349,14 +356,14 @@ describe("keyboard peek Markdown provider (findTarget)", () => {
 		applyNoopOffref(context.app);
 		(view.editor as unknown as { posToOffset: unknown }).posToOffset = () => 0;
 		const content = document.createElement("div"); content.className = "cm-content"; view.contentEl.appendChild(content);
-		const cm = vi.spyOn(EditorView, "findFromDOM").mockReturnValue({ domAtPos: () => ({ node: content }) } as never);
+		anchor.el = content;
 		const trigger = vi.spyOn(context.app.workspace, "trigger");
 		try {
 			const target = provider.findTarget(context)!;
 			const session = provider.open(target, context)!;
 			expect(trigger).toHaveBeenCalledWith("hover-link", expect.objectContaining({ linktext: "paper one.pdf#page=2&selection=0,0,0,9" }));
 			session.close();
-		} finally { cm.mockRestore(); trigger.mockRestore(); vi.useRealTimers(); }
+		} finally { anchor.el = null; trigger.mockRestore(); vi.useRealTimers(); }
 	});
 
 	it("fails closed without the PDF++ global for an existing target tab", () => {

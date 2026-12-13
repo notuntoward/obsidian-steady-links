@@ -2,7 +2,8 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { Editor } from "obsidian";
 
 // Mock the utils and modalLogic modules before importing
-vi.mock("../src/utils", () => ({
+vi.mock("commons/links", async (importOriginal) => ({
+	...(await importOriginal<typeof import("commons/links")>()),
 	detectLinkAtCursor: vi.fn(),
 }));
 
@@ -21,7 +22,7 @@ vi.mock("../src/linkSyntaxHider", () => ({
 }));
 
 // Import the mocked functions
-import { detectLinkAtCursor } from "../src/utils";
+import { detectLinkAtCursor } from "commons/links";
 import { computeSkipCursorPosition } from "../src/modalLogic";
 
 // Get references to the mocked functions

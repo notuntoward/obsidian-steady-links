@@ -8,7 +8,6 @@ import { EditorFileSuggest } from "./EditorFileSuggest";
 import { SteadyLinksSettingTab } from "./SettingTab";
 import { PluginSettings, LinkInfo } from "./types";
 import {
-	detectLinkAtCursor,
 	determineLinkFromContext,
 	urlAtCursor,
 	isUrl,
@@ -18,8 +17,8 @@ import {
 	fileExtTokenAtCursor,
 	moveToFront,
 	parseClipboardLink,
-	type LinkAtCursor,
 } from "./utils";
+import { detectLinkAtCursor, type LinkAtCursor } from "commons/links";
 import {
 	buildLinkText,
 	buildLinkTextWithSelection,
