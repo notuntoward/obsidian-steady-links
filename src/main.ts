@@ -91,6 +91,7 @@ const DEFAULT_SETTINGS: PluginSettings = {
 	shortenFileLinks: false,
 	keyboardPeek: true,
 	readablePreviewZoom: true,
+	unifiedPdfPreview: true,
 };
 
 export default class SteadyLinksPlugin extends Plugin {

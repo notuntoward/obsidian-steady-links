@@ -90,9 +90,10 @@ export interface PluginSettings {
 	/** Zoom a PDF highlight preview to a readable size and outline its target. On by default. */
 	readablePreviewZoom: boolean;
 	/**
-	 * Stage 11 prototype flag, off unless set in data.json and not shown in
-	 * settings: preview a rectangle PDF link as the native viewer with the
-	 * region outlined instead of PDF++'s cropped image.
+	 * Preview a rectangle PDF link as the native viewer with the region
+	 * outlined instead of PDF++'s cropped image, and add the shared preview
+	 * chrome when no PDF++ bridge exists. On by default; set to `false` in
+	 * data.json to keep the previous behavior. Not shown in settings.
 	 */
 	unifiedPdfPreview?: boolean;
 }

@@ -30,8 +30,8 @@ export interface PdfPreviewEnhancerOptions {
 	/** Reports a failed open from the shared header button. */
 	onOpenError?: (error: unknown) => void;
 	/**
-	 * Stage 11 prototype flag: add the shared chrome even when no viewer
-	 * bridge exists (stock Obsidian), instead of leaving the popover bare.
+	 * Add the shared chrome even when no viewer bridge exists (stock
+	 * Obsidian), instead of leaving the popover bare. Defaults to on.
 	 */
 	unifiedChrome?: boolean;
 }

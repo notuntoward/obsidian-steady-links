@@ -143,9 +143,10 @@ function candidateInView(
 }
 
 /**
- * Hover linktext for a PDF link. With the Stage 11 prototype flag on, a
- * rectangle link is previewed as the native viewer at its page (the shared
- * controller outlines the region) instead of PDF++'s cropped image.
+ * Hover linktext for a PDF link. By default a rectangle link is previewed as
+ * the native viewer at its page (the shared controller outlines the region)
+ * instead of PDF++'s cropped image; `unified: false` restores the written
+ * subpath, which PDF++ renders as a cropped image.
  */
 export function pdfHoverLinktext(candidate: Pick<PeekCandidate, "path" | "subpath" | "hoverLinktext">, unified: boolean): string {
 	const parsed = parsePdfSubpath(candidate.subpath);
@@ -160,7 +161,7 @@ export interface MarkdownPeekProviderOptions {
 	isEnabled?: () => boolean;
 	/** Readable preview zoom for PDF highlights. Defaults to on. */
 	readableZoom?: () => boolean;
-	/** Stage 11 prototype: preview rectangle PDF links as the native viewer with the region outlined. Defaults to off. */
+	/** Preview rectangle PDF links as the native viewer with the region outlined. Defaults to on. */
 	unifiedPreview?: () => boolean;
 }
 
@@ -175,7 +176,7 @@ export function createMarkdownPeekProvider(
 		options.resolve ?? createVaultResolver(context.app);
 	const isEnabled = options.isEnabled ?? (() => true);
 	const readableZoom = options.readableZoom ?? (() => true);
-	const unifiedPreview = options.unifiedPreview ?? (() => false);
+	const unifiedPreview = options.unifiedPreview ?? (() => true);
 
 	const findCandidate = (context: KeyboardPeekContext): { view: MarkdownView; candidate: PeekCandidate } | null => {
 		const view = activeSourceView(context, MarkdownView);
@@ -269,7 +270,7 @@ export function registerKeyboardPreview(plugin: Plugin): void {
 		resolve: createVaultResolver(plugin.app),
 		isEnabled: () => host.settings?.keyboardPeek !== false,
 		readableZoom: () => host.settings?.readablePreviewZoom !== false,
-		unifiedPreview: () => host.settings?.unifiedPdfPreview === true,
+		unifiedPreview: () => host.settings?.unifiedPdfPreview !== false,
 	});
 	const registration = registerKeyboardPeekProvider(plugin.app, provider);
 	plugin.register(() => {

@@ -58,7 +58,7 @@ export function registerReadingPdfPreview(plugin: Plugin): void {
 				event.targetEl!,
 				preferredLeaf,
 				() => host.settings?.readablePreviewZoom !== false,
-				host.settings?.unifiedPdfPreview === true,
+				host.settings?.unifiedPdfPreview !== false,
 			);
 		};
 		poll();
@@ -73,7 +73,7 @@ function attach(
 	targetEl: HTMLElement,
 	preferredLeaf: WorkspaceLeaf | undefined,
 	autoReadable: () => boolean,
-	unifiedChrome = false,
+	unifiedChrome = true,
 ): void {
 	const root = popover.hoverEl;
 	const key = `${file.path}#${subpath}`;
