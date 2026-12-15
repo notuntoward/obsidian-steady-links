@@ -1,7 +1,7 @@
 import type { App, TFile, WorkspaceLeaf } from "obsidian";
 import { openFileInLeaf } from "commons/workspace";
 import { setTimeoutIn } from "commons/windows";
-import { minReadablePreviewPx, type PreviewControls } from "commons/keyboard-peek";
+import { minReadablePreviewPx, noteXHeightRatio, type PreviewControls } from "commons/keyboard-peek";
 import { createPreviewPathHeader } from "commons/preview-focus";
 import { createPdfPreviewController, parsePdfSubpath, preparePdfPreview, type PdfPreviewController } from "commons/pdf";
 
@@ -39,13 +39,14 @@ export function createPdfPreviewEnhancer(options: PdfPreviewEnhancerOptions): Pd
 		controller = createPdfPreviewController(root, options.subpath, {
 			autoReadable: options.autoReadable(),
 			minReadablePx: minReadablePreviewPx(root.ownerDocument, options.sourceEl),
+			noteXHeightRatio: noteXHeightRatio(root.ownerDocument, options.sourceEl),
 		});
 		if (controller) {
 			header = createPreviewPathHeader(root, options.path).header;
 			void controller.start();
 			return;
 		}
-		if (attempt < 25) setTimeoutIn(options.win, () => ensure(root, attempt + 1), 100);
+		if (attempt < 150) setTimeoutIn(options.win, () => ensure(root, attempt + 1), 16);
 		else root.classList.remove("commons-pdf-preview-pending");
 	};
 
