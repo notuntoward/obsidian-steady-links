@@ -87,4 +87,6 @@ export interface PluginSettings {
 	 * Enabled by default; turn off to disable the keyboard preview entirely.
 	 */
 	keyboardPeek: boolean;
+	/** Zoom a PDF highlight preview to a readable size and outline its target. On by default. */
+	readablePreviewZoom: boolean;
 }

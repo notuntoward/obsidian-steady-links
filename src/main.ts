@@ -53,6 +53,7 @@ import {
 } from "./linkSyntaxHider";
 import { EditorView } from "@codemirror/view";
 import { registerKeyboardPreview } from "./keyboardPeek";
+import { registerReadingPdfPreview } from "./readingPdfPreview";
 
 interface EditorInternals {
 	cm?: EditorView;
@@ -89,6 +90,7 @@ const DEFAULT_SETTINGS: PluginSettings = {
 	shortenHeadingLinks: false,
 	shortenFileLinks: false,
 	keyboardPeek: true,
+	readablePreviewZoom: true,
 };
 
 export default class SteadyLinksPlugin extends Plugin {
@@ -458,6 +460,7 @@ export default class SteadyLinksPlugin extends Plugin {
 		// keepLinksSteady; priority 0 so HTML++'s HTML provider (-10) wins for
 		// HTML files and HTML++'s Markdown fallback (10) yields to us.
 		registerKeyboardPreview(this);
+		registerReadingPdfPreview(this);
 	}
 
 	private handleOpenLinkInDefaultApp(editor: Editor): void {

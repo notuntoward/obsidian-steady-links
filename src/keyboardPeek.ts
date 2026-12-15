@@ -15,6 +15,7 @@ import {
 	type KeyboardPeekSession,
 	type KeyboardPeekTarget,
 } from "commons/keyboard-peek";
+import { createPdfPreviewEnhancer, openPdfLink } from "./pdfPreview";
 import { isUrl } from "./utils";
 
 const PROVIDER_PRIORITY = 0;
@@ -141,6 +142,8 @@ export interface MarkdownPeekProviderOptions {
 	resolve?: MarkdownTargetResolver;
 	/** Checked on every lookup; return false to suppress the provider (e.g. setting disabled). Defaults to always-on. */
 	isEnabled?: () => boolean;
+	/** Readable preview zoom for PDF highlights. Defaults to on. */
+	readableZoom?: () => boolean;
 }
 
 export function createMarkdownPeekProvider(
@@ -153,6 +156,7 @@ export function createMarkdownPeekProvider(
 	const resolverFor = (context: KeyboardPeekContext): MarkdownTargetResolver =>
 		options.resolve ?? createVaultResolver(context.app);
 	const isEnabled = options.isEnabled ?? (() => true);
+	const readableZoom = options.readableZoom ?? (() => true);
 
 	const findCandidate = (context: KeyboardPeekContext): { view: MarkdownView; candidate: PeekCandidate } | null => {
 		const view = activeSourceView(context, MarkdownView);
@@ -191,14 +195,25 @@ export function createMarkdownPeekProvider(
 			if (!targetEl) return null;
 			const isPdf = dest.extension.toLowerCase() === "pdf";
 			const openTarget = async (newLeaf: boolean): Promise<void> => {
+				if (isPdf) {
+					await openPdfLink(app, dest, candidate.subpath, win, { newLeaf });
+					return;
+				}
 				await openFileInLeaf(app, dest, {
 					preferredWindow: win,
-					...(newLeaf
-						? (isPdf ? { reuseExisting: false } : {})
-						: { reuseExisting: false, ...(sourceLeaf ? { preferredLeaf: sourceLeaf } : {}) }),
-					...(candidate.subpath ? { eState: { subpath: candidate.subpath } } : {}),
+					reuseExisting: false,
+					...(sourceLeaf ? { preferredLeaf: sourceLeaf } : {}),
 				});
 			};
+			const pdf = isPdf
+				? createPdfPreviewEnhancer({
+					path: candidate.target.path,
+					subpath: candidate.subpath,
+					sourceEl: view.contentEl,
+					win,
+					autoReadable: readableZoom,
+				})
+				: null;
 			return openNativeHoverPreview({
 				app,
 				view,
@@ -206,7 +221,14 @@ export function createMarkdownPeekProvider(
 				linktext: isPdf ? candidate.hoverLinktext : candidate.linktext,
 				targetEl,
 				openTarget,
-				...(isPdf ? { surface: (root: HTMLElement) => root.querySelector<HTMLElement>(".pdf-viewer-container") ?? undefined } : {}),
+				...(pdf
+					? {
+						surface: (root: HTMLElement) => root.querySelector<HTMLElement>(".pdf-viewer-container") ?? undefined,
+						onPopover: (popover) => pdf.enhance(popover.hoverEl),
+						controls: (root) => pdf.controls(root),
+						onClose: () => pdf.destroy(),
+					}
+					: {}),
 			});
 		},
 	};
@@ -218,10 +240,11 @@ export function createMarkdownPeekProvider(
  * effect without a reload). Defaults to enabled when the setting is absent.
  */
 export function registerKeyboardPreview(plugin: Plugin): void {
-	const host = plugin as Plugin & { settings?: { keyboardPeek?: boolean } };
+	const host = plugin as Plugin & { settings?: { keyboardPeek?: boolean; readablePreviewZoom?: boolean } };
 	const provider = createMarkdownPeekProvider({
 		resolve: createVaultResolver(plugin.app),
 		isEnabled: () => host.settings?.keyboardPeek !== false,
+		readableZoom: () => host.settings?.readablePreviewZoom !== false,
 	});
 	const registration = registerKeyboardPeekProvider(plugin.app, provider);
 	plugin.register(() => {

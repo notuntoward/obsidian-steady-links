@@ -50,6 +50,11 @@ export class SteadyLinksSettingTab extends PluginSettingTab {
 						desc: "Hold Mod (Ctrl/Cmd) with the cursor on an internal Markdown link to peek at the target note. Release to close; Mod+Enter pins the preview and opens it for scrolling. Unaffected by Keep links steady. On by default.",
 						control: { type: "toggle", key: "keyboardPeek" },
 					},
+					{
+						name: "Readable PDF highlight previews",
+						desc: "Zoom a PDF highlight preview until the linked text reaches your note text size, within the preview width, and outline the linked text. Requires PDF++. On by default.",
+						control: { type: "toggle", key: "readablePreviewZoom" },
+					},
 				],
 			},
 			{
