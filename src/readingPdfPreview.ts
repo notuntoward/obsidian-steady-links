@@ -1,4 +1,4 @@
-import { MarkdownView, Platform, TFile, parseLinktext, type App, type Events, type HoverParent, type Plugin, type WorkspaceLeaf } from "obsidian";
+import { MarkdownView, Notice, Platform, TFile, parseLinktext, type App, type Events, type HoverParent, type Plugin, type WorkspaceLeaf } from "obsidian";
 import {
 	createHoverPopoverSession,
 	type KeepAlivePopover,
@@ -24,7 +24,7 @@ const attachments = new WeakMap<HTMLElement, { key: string; enhancer: PdfPreview
  * drift.
  */
 export function registerReadingPdfPreview(plugin: Plugin): void {
-	const host = plugin as Plugin & { settings?: { readablePreviewZoom?: boolean } };
+	const host = plugin as Plugin & { settings?: { readablePreviewZoom?: boolean; unifiedPdfPreview?: boolean } };
 	const events: Events = plugin.app.workspace;
 	plugin.registerEvent(events.on("hover-link", (data: unknown) => {
 		if (host.settings?.readablePreviewZoom === false) return;
@@ -58,6 +58,7 @@ export function registerReadingPdfPreview(plugin: Plugin): void {
 				event.targetEl!,
 				preferredLeaf,
 				() => host.settings?.readablePreviewZoom !== false,
+				host.settings?.unifiedPdfPreview === true,
 			);
 		};
 		poll();
@@ -72,6 +73,7 @@ function attach(
 	targetEl: HTMLElement,
 	preferredLeaf: WorkspaceLeaf | undefined,
 	autoReadable: () => boolean,
+	unifiedChrome = false,
 ): void {
 	const root = popover.hoverEl;
 	const key = `${file.path}#${subpath}`;
@@ -90,6 +92,11 @@ function attach(
 		sourceEl: targetEl,
 		win,
 		autoReadable,
+		unifiedChrome,
+		open: () => openPdfLink(app, file, subpath, ownerWindow, { newLeaf: true, preferredLeaf }),
+		onOpenError: (error: unknown) => {
+			new Notice("Steady Links could not open the PDF preview target: " + String(error));
+		},
 	});
 	root.setAttribute("data-commons-pdf-preview", key);
 	attachments.set(root, { key, enhancer });

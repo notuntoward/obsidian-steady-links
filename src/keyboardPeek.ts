@@ -1,5 +1,6 @@
 import {
 	MarkdownView,
+	Notice,
 	TFile,
 	type App,
 	type Plugin,
@@ -16,6 +17,7 @@ import {
 	type KeyboardPeekTarget,
 } from "commons/keyboard-peek";
 import { createPdfPreviewEnhancer, openPdfLink } from "./pdfPreview";
+import { parsePdfSubpath } from "commons/pdf";
 import { isUrl } from "./utils";
 
 const PROVIDER_PRIORITY = 0;
@@ -109,6 +111,8 @@ interface PeekCandidate {
 	/** The file the link inside the editor points at (already resolved). */
 	target: TFile;
 	linktext: string;
+	/** Path portion of the link as written, used to build the hover linktext. */
+	path: string;
 	hoverLinktext: string;
 	subpath: string;
 	key: string;
@@ -131,10 +135,22 @@ function candidateInView(
 	return {
 		target,
 		linktext: detected.linktext,
+		path: detected.path,
 		hoverLinktext: detected.path + detected.subpath,
 		subpath: detected.subpath,
 		key: `markdown:${file.path}:${cursor.line}:${cursor.ch}:${detected.linktext}`,
 	};
+}
+
+/**
+ * Hover linktext for a PDF link. With the Stage 11 prototype flag on, a
+ * rectangle link is previewed as the native viewer at its page (the shared
+ * controller outlines the region) instead of PDF++'s cropped image.
+ */
+export function pdfHoverLinktext(candidate: Pick<PeekCandidate, "path" | "subpath" | "hoverLinktext">, unified: boolean): string {
+	const parsed = parsePdfSubpath(candidate.subpath);
+	if (!unified || !parsed.rect) return candidate.hoverLinktext;
+	return `${candidate.path}#page=${parsed.page ?? 1}`;
 }
 
 export interface MarkdownPeekProviderOptions {
@@ -144,6 +160,8 @@ export interface MarkdownPeekProviderOptions {
 	isEnabled?: () => boolean;
 	/** Readable preview zoom for PDF highlights. Defaults to on. */
 	readableZoom?: () => boolean;
+	/** Stage 11 prototype: preview rectangle PDF links as the native viewer with the region outlined. Defaults to off. */
+	unifiedPreview?: () => boolean;
 }
 
 export function createMarkdownPeekProvider(
@@ -157,6 +175,7 @@ export function createMarkdownPeekProvider(
 		options.resolve ?? createVaultResolver(context.app);
 	const isEnabled = options.isEnabled ?? (() => true);
 	const readableZoom = options.readableZoom ?? (() => true);
+	const unifiedPreview = options.unifiedPreview ?? (() => false);
 
 	const findCandidate = (context: KeyboardPeekContext): { view: MarkdownView; candidate: PeekCandidate } | null => {
 		const view = activeSourceView(context, MarkdownView);
@@ -212,13 +231,18 @@ export function createMarkdownPeekProvider(
 					sourceEl: view.contentEl,
 					win,
 					autoReadable: readableZoom,
+					unifiedChrome: unifiedPreview(),
+					open: () => openPdfLink(app, dest, candidate.subpath, win, { newLeaf: true }),
+					onOpenError: (error: unknown) => {
+						new Notice("Steady Links could not open the PDF preview target: " + String(error));
+					},
 				})
 				: null;
 			return openNativeHoverPreview({
 				app,
 				view,
 				win,
-				linktext: isPdf ? candidate.hoverLinktext : candidate.linktext,
+				linktext: isPdf ? pdfHoverLinktext(candidate, unifiedPreview()) : candidate.linktext,
 				targetEl,
 				openTarget,
 				...(pdf
@@ -240,11 +264,12 @@ export function createMarkdownPeekProvider(
  * effect without a reload). Defaults to enabled when the setting is absent.
  */
 export function registerKeyboardPreview(plugin: Plugin): void {
-	const host = plugin as Plugin & { settings?: { keyboardPeek?: boolean; readablePreviewZoom?: boolean } };
+	const host = plugin as Plugin & { settings?: { keyboardPeek?: boolean; readablePreviewZoom?: boolean; unifiedPdfPreview?: boolean } };
 	const provider = createMarkdownPeekProvider({
 		resolve: createVaultResolver(plugin.app),
 		isEnabled: () => host.settings?.keyboardPeek !== false,
 		readableZoom: () => host.settings?.readablePreviewZoom !== false,
+		unifiedPreview: () => host.settings?.unifiedPdfPreview === true,
 	});
 	const registration = registerKeyboardPeekProvider(plugin.app, provider);
 	plugin.register(() => {

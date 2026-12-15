@@ -25,6 +25,27 @@ export interface PdfPreviewEnhancerOptions {
 	sourceEl: HTMLElement;
 	win: Window;
 	autoReadable: () => boolean;
+	/** Opens the previewed target from the shared header button. */
+	open?: () => void | Promise<void>;
+	/** Reports a failed open from the shared header button. */
+	onOpenError?: (error: unknown) => void;
+	/**
+	 * Stage 11 prototype flag: add the shared chrome even when no viewer
+	 * bridge exists (stock Obsidian), instead of leaving the popover bare.
+	 */
+	unifiedChrome?: boolean;
+}
+
+function headerOptions(options: PdfPreviewEnhancerOptions) {
+	return {
+		...(options.open ? { open: options.open } : {}),
+		...(options.onOpenError ? { onError: options.onOpenError } : {}),
+	};
+}
+
+/** PDF++ provides the viewer bridge the shared controller needs. */
+function hasViewerBridge(root: HTMLElement): boolean {
+	return !!(root.ownerDocument.defaultView as (Window & { pdfPlus?: { lib?: unknown } }) | null)?.pdfPlus?.lib;
 }
 
 export function createPdfPreviewEnhancer(options: PdfPreviewEnhancerOptions): PdfPreviewEnhancer {
@@ -32,7 +53,7 @@ export function createPdfPreviewEnhancer(options: PdfPreviewEnhancerOptions): Pd
 	let header: HTMLElement | undefined;
 	let destroyed = false;
 	let pendingRoot: HTMLElement | undefined;
-	const { annotation, selection } = parsePdfSubpath(options.subpath);
+	const { annotation, selection, rect } = parsePdfSubpath(options.subpath);
 
 	const ensure = (root: HTMLElement, attempt = 0): void => {
 		if (destroyed || controller || !root.isConnected) return;
@@ -42,19 +63,28 @@ export function createPdfPreviewEnhancer(options: PdfPreviewEnhancerOptions): Pd
 			noteXHeightRatio: noteXHeightRatio(root.ownerDocument, options.sourceEl),
 		});
 		if (controller) {
-			header = createPreviewPathHeader(root, options.path).header;
+			header = createPreviewPathHeader(root, options.path, headerOptions(options)).header;
 			void controller.start();
 			return;
 		}
 		if (attempt < 150) setTimeoutIn(options.win, () => ensure(root, attempt + 1), 16);
-		else root.classList.remove("commons-pdf-preview-pending");
+		else {
+			root.classList.remove("commons-pdf-preview-pending");
+			if (options.unifiedChrome && !header) header = createPreviewPathHeader(root, options.path, headerOptions(options)).header;
+		}
 	};
 
 	return {
 		enhance(root) {
 			if (destroyed || pendingRoot === root) return;
 			pendingRoot = root;
-			if (annotation || selection) preparePdfPreview(root);
+			if (!hasViewerBridge(root)) {
+				// Stock Obsidian has no viewer bridge: never hide the native
+				// preview waiting for a controller that cannot exist.
+				if (options.unifiedChrome && !header) header = createPreviewPathHeader(root, options.path, headerOptions(options)).header;
+				return;
+			}
+			if (annotation || selection || rect) preparePdfPreview(root);
 			ensure(root);
 		},
 		controls(root) {

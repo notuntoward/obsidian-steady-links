@@ -8,6 +8,7 @@ import {
 	createVaultResolver,
 	detectMarkdownLink,
 	isExternalDestination,
+	pdfHoverLinktext,
 	type MarkdownTargetResolver,
 } from "../src/keyboardPeek";
 import type { KeyboardPeekContext } from "commons/keyboard-peek";
@@ -461,5 +462,29 @@ describe("createVaultResolver", () => {
 		expect(
 			resolver({ linktext: "note", path: "note", subpath: "", isWiki: true, start: 0, end: 6 }, "source.md"),
 		).toBeNull();
+	});
+});
+
+describe("pdfHoverLinktext", () => {
+	const rect = { path: "sample.pdf", subpath: "#page=2&rect=60,180,540,420", hoverLinktext: "sample.pdf#page=2&rect=60,180,540,420" };
+
+	it("keeps the written subpath by default", () => {
+		expect(pdfHoverLinktext(rect, false)).toBe(rect.hoverLinktext);
+	});
+
+	it("asks for the page alone when the unified prototype is on", () => {
+		expect(pdfHoverLinktext(rect, true)).toBe("sample.pdf#page=2");
+	});
+
+	it("leaves annotation and selection links untouched", () => {
+		const annotation = { path: "sample.pdf", subpath: "#page=2&annotation=83R", hoverLinktext: "sample.pdf#page=2&annotation=83R" };
+		expect(pdfHoverLinktext(annotation, true)).toBe(annotation.hoverLinktext);
+		const selection = { path: "sample.pdf", subpath: "#page=2&selection=2,0,2,41", hoverLinktext: "sample.pdf#page=2&selection=2,0,2,41" };
+		expect(pdfHoverLinktext(selection, true)).toBe(selection.hoverLinktext);
+	});
+
+	it("falls back to page 1 when a rectangle link has no page", () => {
+		const noPage = { path: "sample.pdf", subpath: "#rect=1,2,3,4", hoverLinktext: "sample.pdf#rect=1,2,3,4" };
+		expect(pdfHoverLinktext(noPage, true)).toBe("sample.pdf#page=1");
 	});
 });

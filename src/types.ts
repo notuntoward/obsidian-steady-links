@@ -89,4 +89,10 @@ export interface PluginSettings {
 	keyboardPeek: boolean;
 	/** Zoom a PDF highlight preview to a readable size and outline its target. On by default. */
 	readablePreviewZoom: boolean;
+	/**
+	 * Stage 11 prototype flag, off unless set in data.json and not shown in
+	 * settings: preview a rectangle PDF link as the native viewer with the
+	 * region outlined instead of PDF++'s cropped image.
+	 */
+	unifiedPdfPreview?: boolean;
 }
