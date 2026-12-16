@@ -8,7 +8,7 @@ import SteadyLinksPlugin from "../src/main";
 import { App, MarkdownView, TextAreaComponent } from "./__mocks__/obsidian";
 import * as workspaceCommons from "commons/workspace";
 import * as windowsCommons from "commons/windows";
-import { installPdfSubpathNavigation } from "../src/pdfSubpathNavigation";
+import { installPdfSubpathNavigation } from "commons/pdf";
 
 describe("commons adoption: FileSuggest owner document scoping", () => {
 	it("selectCurrentSuggestion clicks the selected item in the input element's owner document, not the main document", () => {
@@ -192,6 +192,7 @@ describe("commons adoption: PDF navigation pop-out timers", () => {
 		const leaf = new PopoutLeaf();
 		const workspace = {
 			activeLeaf: leaf,
+			getLeavesOfType: () => [leaf],
 			on: vi.fn(() => ({})),
 			offref: vi.fn(),
 			onLayoutReady: vi.fn(),

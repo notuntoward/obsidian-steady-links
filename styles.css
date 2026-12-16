@@ -390,16 +390,3 @@ body.le-keep-links-steady .cm-cursor {
 	50% { opacity: 0.4; }
 	100% { opacity: 1; }
 }
-
-/* PDF rect embeds: stock Obsidian sizes the embed for the whole page after it
-   loads, leaving a blank area under the crop. The plugin sets the real size as
-   a CSS variable; these rules give it priority over the element's inline style. */
-.internal-embed.pdf-embed.steady-links-pdf-rect {
-	width: var(--steady-pdf-crop-w) !important;
-	height: var(--steady-pdf-crop-h) !important;
-	max-width: 100%;
-}
-
-.internal-embed.pdf-embed.steady-links-pdf-rect .pdf-toolbar {
-	display: none !important;
-}

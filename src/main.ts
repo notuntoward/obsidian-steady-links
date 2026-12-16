@@ -53,9 +53,7 @@ import {
 } from "./linkSyntaxHider";
 import { EditorView } from "@codemirror/view";
 import { registerKeyboardPreview } from "./keyboardPeek";
-import { registerReadingPdfPreview } from "./readingPdfPreview";
-import { installPdfSubpathNavigation } from "./pdfSubpathNavigation";
-import { installPdfRectEmbeds } from "./pdfEmbedRect";
+import { installPdfRectEmbeds, installPdfSubpathNavigation, installReadingPdfPreview, registerPdfFeatureOwner, registerPdfSharedFeature } from "commons/pdf";
 
 interface EditorInternals {
 	cm?: EditorView;
@@ -457,8 +455,8 @@ export default class SteadyLinksPlugin extends Plugin {
 			})
 		);
 
-		this.register(installPdfSubpathNavigation(this.app));
-		this.register(installPdfRectEmbeds(this.app));
+		this.register(registerPdfSharedFeature(this.app, "navigation", () => installPdfSubpathNavigation(this.app)));
+		this.register(registerPdfSharedFeature(this.app, "embed", () => installPdfRectEmbeds(this.app)));
 
 		this.addSettingTab(new SteadyLinksSettingTab(this.app, this));
 
@@ -466,7 +464,11 @@ export default class SteadyLinksPlugin extends Plugin {
 		// keepLinksSteady; priority 0 so HTML++'s HTML provider (-10) wins for
 		// HTML files and HTML++'s Markdown fallback (10) yields to us.
 		registerKeyboardPreview(this);
-		registerReadingPdfPreview(this);
+		this.register(registerPdfFeatureOwner(this.app, "reading", 0, () => installReadingPdfPreview(this.app, {
+			readableZoom: () => this.settings.readablePreviewZoom !== false,
+			unifiedPreview: () => this.settings.unifiedPdfPreview !== false,
+			onOpenError: (error) => { new Notice("Steady Links could not open the PDF preview target: " + String(error)); },
+		})));
 	}
 
 	private handleOpenLinkInDefaultApp(editor: Editor): void {

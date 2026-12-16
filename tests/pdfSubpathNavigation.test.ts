@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import type { App } from "obsidian";
 import * as ts from "typescript";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { installPdfSubpathNavigation } from "../src/pdfSubpathNavigation";
+import { installPdfSubpathNavigation } from "commons/pdf";
 
 interface TestPage {
 	div: HTMLElement;
@@ -16,6 +16,7 @@ interface TestPage {
 interface TestViewer {
 	pdfDocument: { numPages: number };
 	getPageView: (index: number) => TestPage | undefined;
+	eventBus: { dispatch: ReturnType<typeof vi.fn> };
 }
 
 interface TestView {
@@ -66,6 +67,7 @@ function createPdf() {
 		ownerDocument: { defaultView: ownerWindow },
 		scrollTop: 0,
 		matches: () => true,
+		querySelector: () => null,
 		querySelectorAll: () => [],
 		getBoundingClientRect: () => ({ left: 0, right: 600, top: 0, width: 600, height: 800 }),
 	} as unknown as HTMLElement;
@@ -87,6 +89,7 @@ function createPdf() {
 	const viewer: TestViewer = {
 		pdfDocument: { numPages: pages.length },
 		getPageView: (index) => ready.has(index + 1) ? pages[index] : undefined,
+		eventBus: { dispatch: vi.fn() },
 	};
 	const view: TestView = {
 		containerEl: container,
@@ -103,6 +106,7 @@ function install(leaf: FakeLeaf) {
 	const readyCallbacks: Array<() => void> = [];
 	const workspace = {
 		activeLeaf: leaf,
+		getLeavesOfType: () => [leaf],
 		on: vi.fn(() => ({})),
 		offref: vi.fn(),
 		onLayoutReady: vi.fn((callback: () => void) => readyCallbacks.push(callback)),
@@ -127,7 +131,7 @@ afterEach(() => {
 
 describe("PDF subpath navigation lifecycle", () => {
 	it("guards navigation source against bare main-window globals", () => {
-		const source = readFileSync("src/pdfSubpathNavigation.ts", "utf8");
+		const source = readFileSync("node_modules/commons/src/pdf/navigation.ts", "utf8");
 		expect(bareGlobals(source)).toEqual([]);
 		expect(bareGlobals("window.setTimeout(callback, 0); document.body; navigator.clipboard; setTimeout(callback, 0);"))
 			.toEqual(["window", "document", "navigator", "setTimeout"]);
@@ -211,7 +215,7 @@ describe("PDF subpath navigation lifecycle", () => {
 		expect(first.container.scrollTop).toBe(2000);
 	});
 
-	it("stops pending navigation if PDF++ becomes present", () => {
+	it("continues shared rectangle navigation if PDF++ becomes present", () => {
 		const pdf = createPdf();
 		pdf.view.pdfViewer = pdf.viewer;
 		pdf.ready.delete(1);
@@ -221,7 +225,7 @@ describe("PDF subpath navigation lifecycle", () => {
 		(pdf.ownerWindow as unknown as { pdfPlus: { lib: object } }).pdfPlus = { lib: {} };
 		pdf.ready.add(1);
 		vi.advanceTimersByTime(100);
-		expect(pdf.container.scrollTop).toBe(0);
+		expect(pdf.container.scrollTop).toBe(1092);
 	});
 
 	it("bounds retries when no viewer ever becomes available", () => {
@@ -278,7 +282,7 @@ describe("PDF subpath navigation lifecycle", () => {
 		expect(pdf.container.scrollTop).toBe(1092);
 	});
 
-	it("returns unsupported search-only links to the start of the PDF", () => {
+	it("dispatches a search-only link without resetting the current page", () => {
 		const pdf = createPdf();
 		const viewer = pdf.viewer as TestViewer & { currentPageNumber: number };
 		viewer.currentPageNumber = 2;
@@ -287,20 +291,23 @@ describe("PDF subpath navigation lifecycle", () => {
 		install(pdf.leaf);
 		pdf.leaf.setEphemeralState({ subpath: "#search=known%20text" });
 		vi.runAllTimers();
-		expect(viewer.currentPageNumber).toBe(1);
-		expect(pdf.container.scrollTop).toBe(0);
+		expect(viewer.eventBus.dispatch).toHaveBeenCalledWith("find", expect.objectContaining({ query: "known text" }));
+		expect(viewer.currentPageNumber).toBe(2);
+		expect(pdf.container.scrollTop).toBe(2000);
 	});
 
-	it("leaves PDF++ and native page-only navigation alone", () => {
+	it("leaves native page-only navigation alone and handles PDF++ rectangles", () => {
 		const pdf = createPdf();
 		pdf.view.pdfViewer = pdf.viewer;
 		install(pdf.leaf);
 		pdf.leaf.setEphemeralState({ subpath: "#page=2" });
-		(pdf.ownerWindow as unknown as { pdfPlus: { lib: object } }).pdfPlus = { lib: {} };
-		pdf.leaf.setEphemeralState({ subpath: firstRect });
-		vi.runAllTimers();
 		expect(pdf.ownerSetTimeout).not.toHaveBeenCalled();
 		expect(pdf.container.scrollTop).toBe(0);
+		(pdf.ownerWindow as unknown as { pdfPlus: { lib: object } }).pdfPlus = { lib: {} };
+		pdf.leaf.setEphemeralState({ subpath: firstRect });
+		vi.advanceTimersByTime(100);
+		expect(pdf.ownerSetTimeout).toHaveBeenCalled();
+		expect(pdf.container.scrollTop).toBe(1092);
 	});
 
 	it("does not reinstall the hook if layout becomes ready after unload", () => {
