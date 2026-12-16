@@ -54,6 +54,8 @@ import {
 import { EditorView } from "@codemirror/view";
 import { registerKeyboardPreview } from "./keyboardPeek";
 import { registerReadingPdfPreview } from "./readingPdfPreview";
+import { installPdfSubpathNavigation } from "./pdfSubpathNavigation";
+import { installPdfRectEmbeds } from "./pdfEmbedRect";
 
 interface EditorInternals {
 	cm?: EditorView;
@@ -454,6 +456,9 @@ export default class SteadyLinksPlugin extends Plugin {
 				});
 			})
 		);
+
+		this.register(installPdfSubpathNavigation(this.app));
+		this.register(installPdfRectEmbeds(this.app));
 
 		this.addSettingTab(new SteadyLinksSettingTab(this.app, this));
 

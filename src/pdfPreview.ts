@@ -43,17 +43,16 @@ function headerOptions(options: PdfPreviewEnhancerOptions) {
 	};
 }
 
-/** PDF++ provides the viewer bridge the shared controller needs. */
-function hasViewerBridge(root: HTMLElement): boolean {
-	return !!(root.ownerDocument.defaultView as (Window & { pdfPlus?: { lib?: unknown } }) | null)?.pdfPlus?.lib;
-}
-
 export function createPdfPreviewEnhancer(options: PdfPreviewEnhancerOptions): PdfPreviewEnhancer {
+	if (options.unifiedChrome === false) {
+		// Opt-out keeps the preview exactly as Obsidian or PDF++ renders it.
+		return { enhance: () => undefined, controls: () => ({ zoom: () => null, pan: () => false }), destroy: () => undefined };
+	}
 	let controller: PdfPreviewController | null = null;
 	let header: HTMLElement | undefined;
 	let destroyed = false;
 	let pendingRoot: HTMLElement | undefined;
-	const { annotation, selection, rect } = parsePdfSubpath(options.subpath);
+	const parsed = parsePdfSubpath(options.subpath);
 
 	const ensure = (root: HTMLElement, attempt = 0): void => {
 		if (destroyed || controller || !root.isConnected) return;
@@ -78,13 +77,9 @@ export function createPdfPreviewEnhancer(options: PdfPreviewEnhancerOptions): Pd
 		enhance(root) {
 			if (destroyed || pendingRoot === root) return;
 			pendingRoot = root;
-			if (!hasViewerBridge(root)) {
-				// Stock Obsidian has no viewer bridge: never hide the native
-				// preview waiting for a controller that cannot exist.
-				if (options.unifiedChrome && !header) header = createPreviewPathHeader(root, options.path, headerOptions(options)).header;
-				return;
-			}
-			if (annotation || selection || rect) preparePdfPreview(root);
+			// The controller resolves the viewer through PDF++ when present and
+			// through the embed component index in stock Obsidian.
+			if (parsed.annotation || parsed.selection || parsed.rect || parsed.page || parsed.offset || parsed.search) preparePdfPreview(root);
 			ensure(root);
 		},
 		controls(root) {

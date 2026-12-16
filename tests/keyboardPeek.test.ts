@@ -367,11 +367,11 @@ describe("keyboard peek Markdown provider (findTarget)", () => {
 		} finally { anchor.el = null; trigger.mockRestore(); vi.useRealTimers(); }
 	});
 
-	it("fails closed without the PDF++ global for an existing target tab", () => {
+	it("allows a stock peek when an existing tab already has the PDF open", () => {
 		const resolve: MarkdownTargetResolver = () => ({ extension: "pdf", path: "paper.pdf", stat: { size: 1000 } } as ObsidianTFile);
 		const { provider, context, app } = setup(["[[paper.pdf]]"], { line: 0, ch: 4 }, resolve);
 		(app.workspace as unknown as { getLeavesOfType: unknown }).getLeavesOfType = () => [{ view: { getState: () => ({ file: "paper.pdf" }) } }];
-		expect(provider.findTarget(context)).toBeNull();
+		expect(provider.findTarget(context)?.data).toMatchObject({ path: "paper.pdf" });
 	});
 
 	it("fails closed without the PDF++ global for a small PDF", () => {

@@ -1,13 +1,16 @@
 import { MarkdownView, Notice, Platform, TFile, parseLinktext, type App, type Events, type HoverParent, type Plugin, type WorkspaceLeaf } from "obsidian";
 import {
+	cancelPendingKeyboardPeek,
 	createHoverPopoverSession,
 	type KeepAlivePopover,
 	type PreviewSession,
 } from "commons/keyboard-peek";
+import { parsePdfSubpath } from "commons/pdf";
 import { setTimeoutIn } from "commons/windows";
 import { createPdfPreviewEnhancer, openPdfLink, type PdfPreviewEnhancer } from "./pdfPreview";
 
 interface HoverLinkEvent {
+	event?: MouseEvent;
 	linktext?: string;
 	sourcePath?: string;
 	targetEl?: HTMLElement;
@@ -34,12 +37,13 @@ export function registerReadingPdfPreview(plugin: Plugin): void {
 		// Source/live-preview links belong to the keyboard-peek provider. This
 		// path covers reading view, where PDF++/Page preview opens the hover
 		// itself and there is no caret to peek from.
-		if (event.targetEl.closest(".cm-editor")) return;
 		const parsed = parseLinktext(event.linktext);
+		if (event.targetEl.closest(".cm-editor") && (!event.event?.isTrusted || !parsePdfSubpath(parsed.subpath).rect)) return;
 		const file = plugin.app.metadataCache.getFirstLinkpathDest(parsed.path, event.sourcePath ?? "");
 		if (!(file instanceof TFile) || file.extension.toLowerCase() !== "pdf") return;
 		const win = event.targetEl.ownerDocument.defaultView;
 		if (!win) return;
+		if (event.event?.isTrusted && parsePdfSubpath(parsed.subpath).rect) cancelPendingKeyboardPeek(plugin.app, win);
 		const active = plugin.app.workspace.getActiveViewOfType(MarkdownView);
 		const preferredLeaf = active?.containerEl.contains(event.targetEl) ? active.leaf : undefined;
 

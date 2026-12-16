@@ -8,6 +8,7 @@ import SteadyLinksPlugin from "../src/main";
 import { App, MarkdownView, TextAreaComponent } from "./__mocks__/obsidian";
 import * as workspaceCommons from "commons/workspace";
 import * as windowsCommons from "commons/windows";
+import { installPdfSubpathNavigation } from "../src/pdfSubpathNavigation";
 
 describe("commons adoption: FileSuggest owner document scoping", () => {
 	it("selectCurrentSuggestion clicks the selected item in the input element's owner document, not the main document", () => {
@@ -158,5 +159,59 @@ describe("commons adoption: main.ts workspace and window utilities", () => {
 		(plugin as any).restoreCursorAfterModalClose(mockEditor, { line: 0, ch: 0 });
 
 		expect(setTimeoutSpy).toHaveBeenCalledWith(mockDom.ownerDocument.defaultView ?? window, expect.any(Function), 0);
+	});
+});
+
+describe("commons adoption: PDF navigation pop-out timers", () => {
+	it("uses and clears the PDF pop-out owner window timer", () => {
+		const doc = document.implementation.createHTMLDocument("PDF pop-out");
+		const timers = new Map<number, () => void>();
+		let nextTimer = 0;
+		const ownerWindow = {
+			setTimeout: vi.fn((callback: () => void) => {
+				const id = ++nextTimer;
+				timers.set(id, callback);
+				return id;
+			}),
+			clearTimeout: vi.fn((id: number) => timers.delete(id)),
+		};
+		Object.defineProperty(doc, "defaultView", { configurable: true, value: ownerWindow });
+		vi.stubGlobal("activeDocument", doc);
+		vi.stubGlobal("activeWindow", ownerWindow);
+		class PopoutLeaf {
+			view = {
+				containerEl: doc.createElement("div"),
+				file: { path: "popout.pdf", extension: "pdf" },
+				getViewType: () => "pdf",
+			};
+
+			setEphemeralState(state: unknown): unknown {
+				return state;
+			}
+		}
+		const leaf = new PopoutLeaf();
+		const workspace = {
+			activeLeaf: leaf,
+			on: vi.fn(() => ({})),
+			offref: vi.fn(),
+			onLayoutReady: vi.fn(),
+		};
+		const dispose = installPdfSubpathNavigation({ workspace } as unknown as Parameters<typeof installPdfSubpathNavigation>[0]);
+		try {
+			leaf.setEphemeralState({ subpath: "#page=1&rect=10,100,20,200" });
+			expect(ownerWindow.setTimeout).toHaveBeenCalled();
+			const scheduled = timers.entries().next().value;
+			expect(scheduled).toBeDefined();
+			if (!scheduled) throw new Error("Missing pop-out timer");
+			timers.delete(scheduled[0]);
+			scheduled[1]();
+			expect(timers.size).toBe(1);
+			dispose();
+			expect(ownerWindow.clearTimeout).toHaveBeenCalled();
+			expect(timers.size).toBe(0);
+		} finally {
+			dispose();
+			vi.unstubAllGlobals();
+		}
 	});
 });

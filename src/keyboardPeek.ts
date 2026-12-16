@@ -45,16 +45,16 @@ export function isExternalDestination(destination: string): boolean {
 }
 
 /**
- * Detect a non-embed, non-external link at `ch` in `line` and return its parts.
+ * Detect an internal link or PDF rectangle embed at `ch` in `line` and return its parts.
  * Detection is syntax-only; resolution of the destination to a vault file is
- * the caller's job. Returns null for embeds, external URLs, and lines with no link.
+ * the caller's job. Returns null for other embeds, external URLs, and lines with no link.
  */
 export function detectMarkdownLink(line: string, ch: number): DetectedMarkdownLink | null {
 	const found = detectLinkAtCursor(line, ch);
 	if (!found) return null;
 	const raw = found.link;
-	if (raw.isEmbed) return null;
 	const parts = parseLinkDestination(raw);
+	if (raw.isEmbed && (!/.pdf$/i.test(parts.path) || !parsePdfSubpath(parts.subpath).rect)) return null;
 	if (!parts.linktext) return null;
 	if (isExternalDestination(parts.linktext)) return null;
 	return {
@@ -97,7 +97,7 @@ function canPreviewPdf(app: App, file: TFile): boolean {
 		const main = getMainWindow(app);
 		if (!main) return false;
 		if (typeof file.stat?.size !== "number" || file.stat.size <= 300) return false;
-		if (!("pdfPlus" in main)) return !app.workspace.getLeavesOfType("pdf").some((leaf) => leaf.view.getState().file === file.path);
+		if (!("pdfPlus" in main)) return true;
 		const plugin = Reflect.get(main, "pdfPlus") as { app?: App; settings?: { hoverPDFLinkToOpen?: boolean } } | undefined;
 		if (plugin?.app !== app || typeof plugin.settings?.hoverPDFLinkToOpen !== "boolean") return false;
 		if (!plugin.settings.hoverPDFLinkToOpen) return true;
@@ -250,6 +250,10 @@ export function createMarkdownPeekProvider(
 					? {
 						surface: (root: HTMLElement) => root.querySelector<HTMLElement>(".pdf-viewer-container") ?? undefined,
 						onPopover: (popover) => pdf.enhance(popover.hoverEl),
+						hintHost: (root) => {
+							const header = root.querySelector<HTMLElement>(".commons-preview-path");
+							return header ? { parent: header, before: header.querySelector("button.commons-preview-open") } : null;
+						},
 						controls: (root) => pdf.controls(root),
 						onClose: () => pdf.destroy(),
 					}
