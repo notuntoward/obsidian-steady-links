@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi, afterEach } from "vitest";
 import { App, MarkdownView, TFile } from "./__mocks__/obsidian";
-import * as workspaceLib from "commons/workspace";
 import type { TFile as ObsidianTFile } from "obsidian";
 import {
 	createMarkdownPeekProvider,
@@ -368,13 +367,20 @@ describe("keyboard peek Markdown provider (findTarget)", () => {
 		(view.editor as unknown as { posToOffset: unknown }).posToOffset = () => 0;
 		const content = document.createElement("div"); content.className = "cm-content"; view.contentEl.appendChild(content);
 		anchor.el = content;
-		const open = vi.spyOn(workspaceLib, "openFileInLeaf").mockResolvedValue(null as never);
+		const workspace = context.app.workspace;
+		const openFile = vi.fn().mockResolvedValue(undefined);
+		const getLeaf = vi.fn(() => ({ openFile }));
+		const originalGetLeaf = workspace.getLeaf;
+		Reflect.set(workspace, "getLeaf", getLeaf);
 		try {
 			const target = provider.findTarget(context)!;
 			const session = provider.open(target, context) as unknown as { open: (newLeaf: boolean) => void };
 			session.open(true);
-			expect(open).toHaveBeenCalledWith(context.app, expect.anything(), expect.objectContaining({ reuseExisting: false, eState: { subpath: "#page=2" } }));
-		} finally { anchor.el = null; open.mockRestore(); vi.useRealTimers(); }
+			expect(getLeaf).toHaveBeenCalledWith("tab");
+			expect(openFile).toHaveBeenCalledWith(expect.objectContaining({ path: "paper.pdf" }), {
+				active: true, eState: { subpath: "#page=2" },
+			});
+		} finally { anchor.el = null; Reflect.set(workspace, "getLeaf", originalGetLeaf); vi.useRealTimers(); }
 	});
 
 	it("emits the resolved PDF path with the entire original fragment", () => {

@@ -192,6 +192,7 @@ describe("commons adoption: PDF navigation pop-out timers", () => {
 		const leaf = new PopoutLeaf();
 		const workspace = {
 			activeLeaf: leaf,
+			openLinkText: vi.fn().mockResolvedValue(undefined),
 			getLeavesOfType: () => [leaf],
 			on: vi.fn(() => ({})),
 			offref: vi.fn(),

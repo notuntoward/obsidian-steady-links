@@ -286,6 +286,10 @@ export class Workspace {
 		return this.activeFile;
 	}
 
+	openLinkText(_linktext: string, _sourcePath: string): Promise<void> {
+		return Promise.resolve();
+	}
+
 	getActiveViewOfType(_type: any): { editor?: Editor; file?: TFile } | null {
 		if (this.activeEditor) {
 			return { editor: this.activeEditor, file: this.activeFile || undefined };

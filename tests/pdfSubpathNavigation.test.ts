@@ -7,6 +7,7 @@ import { installPdfSubpathNavigation } from "commons/pdf";
 
 interface TestPage {
 	div: HTMLElement;
+	renderingState: number;
 	viewport: {
 		height: number;
 		convertToViewportRectangle: (rect: number[]) => number[];
@@ -14,6 +15,7 @@ interface TestPage {
 }
 
 interface TestViewer {
+	currentPageNumber: number;
 	pdfDocument: { numPages: number };
 	getPageView: (index: number) => TestPage | undefined;
 	eventBus: { dispatch: ReturnType<typeof vi.fn> };
@@ -66,6 +68,11 @@ function createPdf() {
 	const container = {
 		ownerDocument: { defaultView: ownerWindow },
 		scrollTop: 0,
+		scrollLeft: 0,
+		clientTop: 0,
+		clientLeft: 0,
+		clientWidth: 600,
+		clientHeight: 800,
 		matches: () => true,
 		querySelector: () => null,
 		querySelectorAll: () => [],
@@ -75,18 +82,22 @@ function createPdf() {
 	const pages = [1, 2].map((number): TestPage => {
 		const doc = document.implementation.createHTMLDocument();
 		const layer = doc.createElement("div");
+		layer.className = "canvasWrapper";
 		layer.appendChild(doc.createElement("canvas"));
-		const div = {
-			ownerDocument: doc,
-			querySelector: () => layer,
-			getBoundingClientRect: () => ({ left: 0, right: 600, top: number * 1000 - container.scrollTop, width: 600, height: 1000 }),
-		} as unknown as HTMLElement;
+		const div = doc.createElement("div");
+		div.appendChild(layer);
+		vi.spyOn(div, "getBoundingClientRect").mockImplementation(() => {
+			const top = number * 1000 - container.scrollTop;
+			return { x: 0, y: top, left: 0, right: 600, top, bottom: top + 1000, width: 600, height: 1000, toJSON: () => ({}) };
+		});
 		return {
 			div,
+			renderingState: 3,
 			viewport: { height: 1000, convertToViewportRectangle: (rect) => rect },
 		};
 	});
 	const viewer: TestViewer = {
+		currentPageNumber: 1,
 		pdfDocument: { numPages: pages.length },
 		getPageView: (index) => ready.has(index + 1) ? pages[index] : undefined,
 		eventBus: { dispatch: vi.fn() },
@@ -106,6 +117,7 @@ function install(leaf: FakeLeaf) {
 	const readyCallbacks: Array<() => void> = [];
 	const workspace = {
 		activeLeaf: leaf,
+		openLinkText: vi.fn().mockResolvedValue(undefined),
 		getLeavesOfType: () => [leaf],
 		on: vi.fn(() => ({})),
 		offref: vi.fn(),
@@ -148,7 +160,7 @@ describe("PDF subpath navigation lifecycle", () => {
 		vi.advanceTimersByTime(150);
 		pdf.view.pdfViewer = pdf.viewer;
 		vi.advanceTimersByTime(100);
-		expect(pdf.container.scrollTop).toBe(1092);
+		expect(pdf.container.scrollTop).toBe(750);
 		expect(pdf.ownerSetTimeout).toHaveBeenCalled();
 	});
 
@@ -161,10 +173,10 @@ describe("PDF subpath navigation lifecycle", () => {
 		vi.advanceTimersByTime(0);
 		pdf.leaf.setEphemeralState({ subpath: secondRect });
 		vi.advanceTimersByTime(1);
-		expect(pdf.container.scrollTop).toBe(2292);
+		expect(pdf.container.scrollTop).toBe(1950);
 		pdf.ready.add(1);
 		vi.advanceTimersByTime(100);
-		expect(pdf.container.scrollTop).toBe(2292);
+		expect(pdf.container.scrollTop).toBe(1950);
 	});
 
 	it("cancels a pending rectangle when a page-only subpath replaces it", () => {
@@ -211,7 +223,7 @@ describe("PDF subpath navigation lifecycle", () => {
 		first.ready.add(1);
 		second.ready.add(1);
 		vi.advanceTimersByTime(100);
-		expect(second.container.scrollTop).toBe(1092);
+		expect(second.container.scrollTop).toBe(750);
 		expect(first.container.scrollTop).toBe(2000);
 	});
 
@@ -225,7 +237,7 @@ describe("PDF subpath navigation lifecycle", () => {
 		(pdf.ownerWindow as unknown as { pdfPlus: { lib: object } }).pdfPlus = { lib: {} };
 		pdf.ready.add(1);
 		vi.advanceTimersByTime(100);
-		expect(pdf.container.scrollTop).toBe(1092);
+		expect(pdf.container.scrollTop).toBe(750);
 	});
 
 	it("bounds retries when no viewer ever becomes available", () => {
@@ -279,7 +291,7 @@ describe("PDF subpath navigation lifecycle", () => {
 		vi.advanceTimersByTime(50);
 		pdf.ready.add(1);
 		vi.advanceTimersByTime(100);
-		expect(pdf.container.scrollTop).toBe(1092);
+		expect(pdf.container.scrollTop).toBe(750);
 	});
 
 	it("dispatches a search-only link without resetting the current page", () => {
@@ -296,18 +308,21 @@ describe("PDF subpath navigation lifecycle", () => {
 		expect(pdf.container.scrollTop).toBe(2000);
 	});
 
-	it("leaves native page-only navigation alone and handles PDF++ rectangles", () => {
+	it("marks a native page-only landing without scrolling and handles PDF++ rectangles", () => {
 		const pdf = createPdf();
 		pdf.view.pdfViewer = pdf.viewer;
 		install(pdf.leaf);
 		pdf.leaf.setEphemeralState({ subpath: "#page=2" });
-		expect(pdf.ownerSetTimeout).not.toHaveBeenCalled();
-		expect(pdf.container.scrollTop).toBe(0);
+		pdf.viewer.currentPageNumber = 2;
+		pdf.container.scrollTop = 2000;
+		vi.advanceTimersByTime(0);
+		expect(pdf.viewer.getPageView(1)?.div.querySelector(".commons-pdf-landing-marker")).not.toBeNull();
+		expect(pdf.container.scrollTop).toBe(2000);
 		(pdf.ownerWindow as unknown as { pdfPlus: { lib: object } }).pdfPlus = { lib: {} };
 		pdf.leaf.setEphemeralState({ subpath: firstRect });
 		vi.advanceTimersByTime(100);
 		expect(pdf.ownerSetTimeout).toHaveBeenCalled();
-		expect(pdf.container.scrollTop).toBe(1092);
+		expect(pdf.container.scrollTop).toBe(750);
 	});
 
 	it("does not reinstall the hook if layout becomes ready after unload", () => {
