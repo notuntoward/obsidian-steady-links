@@ -31,7 +31,7 @@ export function registerKeyboardPreview(plugin: Plugin): void {
 	const markdown = registerKeyboardPeekProvider(plugin.app, createMarkdownPeekProvider(options));
 	plugin.register(() => markdown.unregister());
 	plugin.register(registerPdfFeatureOwner(plugin.app, "keyboard", 0, () => {
-		const pdf = registerKeyboardPeekProvider(plugin.app, createPdfPeekProvider(options));
+		const pdf = registerKeyboardPeekProvider(plugin.app, createPdfPeekProvider(options), { delayMs: 150 });
 		return () => pdf.unregister();
 	}));
 }
